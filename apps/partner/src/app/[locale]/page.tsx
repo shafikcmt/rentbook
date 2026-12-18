@@ -3,9 +3,10 @@
 import { ACTIVE_TRIP_STATUSES, type TripDto } from '@rentbook/types';
 import { Alert, Button, Card, EmptyState, LoadingBlock, StatCard } from '@rentbook/ui';
 import { api, money, number, useAction, useApi, useErrorText } from '@rentbook/ui/client';
-import { Banknote, Inbox, Power, Route, Wallet } from 'lucide-react';
+import { Banknote, Inbox, Power, Radio, Route, Wallet } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
+import { useLiveLocation } from '@/components/live-location';
 import { useProfile } from '@/components/partner-context';
 import { PartnerShell } from '@/components/partner-shell';
 import { RequestCard } from '@/components/request-card';
@@ -41,6 +42,7 @@ function Dashboard() {
   const active = trips.data?.find((x) => ACTIVE_TRIP_STATUSES.includes(x.status)) ?? null;
   const current =
     justAccepted && (!active || active.id === justAccepted.id) ? justAccepted : active;
+  const sharing = useLiveLocation(!!current && ACTIVE_TRIP_STATUSES.includes(current.status));
 
   const sendLocation = useCallback(async (isOnline: boolean) => {
     const pos = await position();
@@ -126,7 +128,15 @@ function Dashboard() {
 
       {current ? (
         <section>
-          <h2 className="mb-2 font-semibold">{t('partner.activeTrip')}</h2>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="font-semibold">{t('partner.activeTrip')}</h2>
+            {sharing ? (
+              <span className="flex items-center gap-1.5 text-xs font-medium text-primary">
+                <Radio className="size-3.5 animate-pulse" />
+                {t('partner.liveSharing')}
+              </span>
+            ) : null}
+          </div>
           <TripActions
             trip={current}
             onChange={(trip) => {

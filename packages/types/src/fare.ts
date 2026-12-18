@@ -41,9 +41,9 @@ export function calculateWaitingCharge({
   return Math.ceil(billable / 60) * perHour;
 }
 
-/** Commission the platform takes from a fare. `ratePercent` is e.g. 10 for 10%. */
+/** Platform commission, rounded to whole taka so wallets never show paisa. */
 export function calculateCommission(fare: number, ratePercent: number): number {
-  return Math.round((fare * ratePercent) / 100);
+  return Math.round((fare * ratePercent) / 100 / 100) * 100;
 }
 
 /**

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  calculateCommission,
   addRating,
   isReminderDue,
   isValidStars,
@@ -123,4 +124,9 @@ test('ratings average and reminders', () => {
   assert.equal(isReminderDue(new Date('2026-12-18T10:30:00Z'), now), true);
   assert.equal(isReminderDue(new Date('2026-12-18T12:00:00Z'), now), false);
   assert.equal(isReminderDue(new Date('2026-12-18T09:59:00Z'), now), false);
+});
+
+test('commission is whole taka', () => {
+  assert.equal(calculateCommission(53200, 12), 6400); // 63.84 → 64 taka
+  assert.equal(calculateCommission(180000, 12), 21600);
 });

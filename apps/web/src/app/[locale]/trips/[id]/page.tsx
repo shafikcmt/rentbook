@@ -14,25 +14,32 @@ import {
 import {
   api,
   dateTime,
+  LiveMap,
   localPhone,
   money,
   number,
+  RatingBadge,
+  StarInput,
   useAction,
   useApi,
   useErrorText,
 } from '@rentbook/ui/client';
+import type { OnlinePaymentStart } from '@rentbook/types';
 import {
   ArrowLeft,
   Check,
   Gavel,
+  LifeBuoy,
   MapPin,
+  Smartphone,
+  Star,
   Navigation,
   Phone,
   Receipt,
   UserRound,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { RequireLogin } from '@/components/require-login';
 import { SiteHeaderClientless } from '@/components/simple-header';
@@ -94,6 +101,7 @@ function BidCard({ bid, onAccept, busy }: { bid: BidDto; onAccept: () => void; b
         <div className="text-xs text-muted-foreground">
           {[bid.vehicle.brand, bid.vehicle.model, bid.vehicle.color].filter(Boolean).join(' ')}
         </div>
+        <RatingBadge rating={bid.bidder.rating} count={bid.bidder.ratingCount} />
         <div className="mt-0.5 text-xs text-muted-foreground">
           {bid.bidder.completedTrips
             ? t('completedTrips', { count: number(bid.bidder.completedTrips, locale) })
@@ -107,6 +115,128 @@ function BidCard({ bid, onAccept, busy }: { bid: BidDto; onAccept: () => void; b
           {t('acceptBid')}
         </Button>
       </div>
+    </Card>
+  );
+}
+
+function RateDriver({ trip, onDone }: { trip: TripDto; onDone: () => void }) {
+  const t = useTranslations('trip');
+  const errorText = useErrorText();
+  const action = useAction();
+  const [stars, setStars] = useState(0);
+  const [comment, setComment] = useState('');
+  if (trip.myRating) {
+    return (
+      <Card className="flex items-center justify-between gap-3 p-4 text-sm">
+        <span className="text-muted-foreground">{t('yourRating')}</span>
+        <span className="flex items-center gap-0.5">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Star
+              key={n}
+              className={`size-4 ${n <= trip.myRating!.stars ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/30'}`}
+            />
+          ))}
+        </span>
+      </Card>
+    );
+  }
+  const submit = async () => {
+    const ok = await action.run(() =>
+      api(`/trips/${trip.id}/rate`, { body: { stars, comment: comment.trim() || undefined } }),
+    );
+    if (ok) onDone();
+  };
+  return (
+    <Card className="flex flex-col gap-3 p-4 text-center">
+      <div>
+        <h2 className="font-semibold">{t('rateTitle')}</h2>
+        <p className="text-xs text-muted-foreground">{t('rateHint')}</p>
+      </div>
+      <StarInput value={stars} onChange={setStars} label={(n) => t('stars', { count: n })} />
+      {stars ? (
+        <>
+          <Textarea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={t('ratingComment')}
+            maxLength={300}
+            rows={2}
+          />
+          {action.error ? <Alert variant="danger">{errorText(action.error)}</Alert> : null}
+          <Button disabled={action.busy} onClick={() => void submit()}>
+            {t('submitRating')}
+          </Button>
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+function PayOnline({ trip }: { trip: TripDto }) {
+  const t = useTranslations('trip');
+  const locale = useLocale();
+  const errorText = useErrorText();
+  const action = useAction();
+  const pay = async () => {
+    const res = await action.run(() =>
+      api<OnlinePaymentStart>(`/trips/${trip.id}/pay`, { body: { returnTo: 'web' } }),
+    );
+    if (res) window.location.assign(res.url);
+  };
+  return (
+    <Card className="flex flex-col gap-3 border-primary/40 p-4">
+      <div className="flex items-center gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#e2136e]/10 text-[#e2136e]">
+          <Smartphone className="size-5" />
+        </span>
+        <div className="flex-1">
+          <div className="font-semibold">{t('payTitle')}</div>
+          <div className="text-sm text-muted-foreground">
+            {t('amountDue')}: <b className="text-foreground">{money(trip.amountDue, locale)}</b>
+          </div>
+        </div>
+      </div>
+      {action.error ? <Alert variant="danger">{errorText(action.error)}</Alert> : null}
+      <Button
+        size="lg"
+        disabled={action.busy}
+        onClick={() => void pay()}
+        className="bg-[#e2136e] text-white hover:bg-[#c8105f]"
+      >
+        {t('payNow', { amount: money(trip.amountDue, locale) })}
+      </Button>
+    </Card>
+  );
+}
+
+function TripMap({ trip }: { trip: TripDto }) {
+  const t = useTranslations('trip');
+  const locale = useLocale();
+  const loc = trip.driverLocation;
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-3 text-sm">
+        <span className="flex items-center gap-2 font-semibold">
+          <span className="relative flex size-2.5">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" />
+            <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
+          </span>
+          {t('liveMap')}
+        </span>
+        {loc ? (
+          <span className="text-xs text-muted-foreground">
+            {t('updatedAgo', { time: dateTime(loc.at, locale) })}
+          </span>
+        ) : null}
+      </div>
+      <LiveMap
+        className="h-64 w-full sm:h-80"
+        pickup={{ lat: trip.pickupLat, lng: trip.pickupLng }}
+        drop={{ lat: trip.dropLat, lng: trip.dropLng }}
+        driver={loc}
+        labels={{ pickup: t('pickupPin'), drop: t('dropPin'), driver: t('driverHere') }}
+      />
+      {!loc ? <p className="px-4 py-3 text-xs text-muted-foreground">{t('noLocation')}</p> : null}
     </Card>
   );
 }
@@ -126,15 +256,18 @@ function TripDetail({ id }: { id: string }) {
     interval: polling ? 5000 : undefined,
   });
   const action = useAction();
+  const paymentResult = useSearchParams().get('payment');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState('');
 
+  // Keep polling until the trip is over and paid (driver location, bids, payment).
   const isFinal = trip ? FINAL.includes(trip.status) : false;
-  if (isFinal && polling) setPolling(false);
+  const settled = isFinal && !trip?.amountDue;
+  if (settled && polling) setPolling(false);
 
   // Conversion: completed trip = purchase (once per trip, same event ID as the server).
   useEffect(() => {
-    if (trip?.status !== 'COMPLETED') return;
+    if (trip?.status !== 'COMPLETED' || trip.paymentStatus !== 'PAID') return;
     const key = `rb.purchase.${trip.id}`;
     if (localStorage.getItem(key)) return;
     localStorage.setItem(key, '1');
@@ -191,7 +324,21 @@ function TripDetail({ id }: { id: string }) {
         ) : null}
       </Card>
 
+      {paymentResult === 'success' ||
+      paymentResult === 'cancelled' ||
+      paymentResult === 'failed' ? (
+        <Alert variant={paymentResult === 'success' ? 'success' : 'warning'}>
+          {t(`trip.payment.${paymentResult}`)}
+        </Alert>
+      ) : null}
+
       {action.error ? <Alert variant="danger">{errorText(action.error)}</Alert> : null}
+
+      {trip.amountDue ? <PayOnline trip={trip} /> : null}
+
+      {['ACCEPTED', 'DRIVER_ARRIVING', 'IN_PROGRESS', 'WAITING'].includes(trip.status) ? (
+        <TripMap trip={trip} />
+      ) : null}
 
       {trip.status === 'BIDDING' ? (
         <section>
@@ -228,7 +375,10 @@ function TripDetail({ id }: { id: string }) {
           </span>
           <div className="min-w-0 flex-1">
             <div className="text-xs text-muted-foreground">{t('trip.driver')}</div>
-            <div className="font-semibold">{trip.driver.name}</div>
+            <div className="flex items-center gap-2 font-semibold">
+              {trip.driver.name}
+              <RatingBadge rating={trip.driver.rating} count={trip.driver.ratingCount} />
+            </div>
             {trip.vehicle ? (
               <div className="text-xs text-muted-foreground">
                 {trip.vehicle.registrationNumber} ·{' '}
@@ -320,8 +470,20 @@ function TripDetail({ id }: { id: string }) {
             </div>
           ) : null}
         </dl>
-        <p className="mt-3 text-xs text-muted-foreground">{t('trip.paidCash')}</p>
+        <p className="mt-3 text-xs text-muted-foreground">
+          {trip.paymentMethod === 'ONLINE'
+            ? trip.paymentStatus === 'PAID'
+              ? t('trip.paidOnline')
+              : t('trip.payAfterTrip')
+            : trip.status === 'COMPLETED'
+              ? t('trip.paidCash')
+              : t('booking.payCash')}
+        </p>
       </Card>
+
+      {trip.status === 'COMPLETED' && trip.driver ? (
+        <RateDriver trip={trip} onDone={() => void reload()} />
+      ) : null}
 
       {canCancel ? (
         <Button variant="outline" className="text-destructive" onClick={() => setCancelOpen(true)}>
@@ -333,6 +495,13 @@ function TripDetail({ id }: { id: string }) {
           <Link href="/#book">{t('trip.bookAnother')}</Link>
         </Button>
       ) : null}
+      <Link
+        href={`/support?trip=${trip.id}`}
+        className="inline-flex min-h-11 items-center justify-center gap-2 text-sm font-medium text-muted-foreground"
+      >
+        <LifeBuoy className="size-4" />
+        {t('trip.needHelp')}
+      </Link>
 
       <Sheet open={cancelOpen} onClose={() => setCancelOpen(false)} title={t('trip.cancelConfirm')}>
         <Textarea

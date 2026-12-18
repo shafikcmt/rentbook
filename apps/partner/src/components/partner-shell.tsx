@@ -1,6 +1,6 @@
 'use client';
 
-import { Car, House, Route, Wallet } from 'lucide-react';
+import { Car, House, LifeBuoy, Route, Wallet } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { AppShell } from './app-shell';
@@ -13,6 +13,7 @@ export function PartnerShell({ title, children }: { title?: string; children: Re
     { label: t('trips'), href: '/trips', icon: Route },
     { label: t('wallet'), href: '/wallet', icon: Wallet },
     { label: t('vehicles'), href: '/vehicles', icon: Car },
+    { label: t('support'), href: '/support', icon: LifeBuoy },
   ];
   return (
     <PartnerGate>

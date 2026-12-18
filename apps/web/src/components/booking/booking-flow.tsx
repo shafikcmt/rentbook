@@ -71,6 +71,7 @@ export function BookingFlow({
   const [scheduledAt, setScheduledAt] = useState('');
   const [waitHours, setWaitHours] = useState(2);
   const [note, setNote] = useState('');
+  const [payMethod, setPayMethod] = useState<'CASH' | 'ONLINE'>('CASH');
   const [quoted, setQuoted] = useState<{ key: string; quote: QuoteDto } | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const quoteAction = useAction();
@@ -132,6 +133,7 @@ export function BookingFlow({
             when === 'later' && scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
           waitHours: tripType === 'ROUND_TRIP' ? waitHours : undefined,
           note: note.trim() || undefined,
+          paymentMethod: payMethod,
           source: source ?? attribution(),
           tracking: clientContext(eventId),
         },
@@ -413,13 +415,45 @@ export function BookingFlow({
             <div className="flex items-center justify-between border-t border-border pt-3">
               <span className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Banknote className="size-4" />
-                {t('booking.payCash')}
+                {payMethod === 'ONLINE' ? t('booking.payOnline') : t('booking.payCash')}
               </span>
               <span className="text-lg font-bold">
                 {t('booking.youPay')} {money(Math.max(0, total - discount), locale)}
               </span>
             </div>
           ) : null}
+
+          <div>
+            <div className="mb-1.5 text-sm font-medium">{t('booking.payment')}</div>
+            <Segmented
+              value={payMethod}
+              onChange={setPayMethod}
+              options={[
+                {
+                  value: 'CASH',
+                  label: (
+                    <span className="flex flex-col leading-tight">
+                      <span>{t('booking.payMethodCash')}</span>
+                      <span className="text-[11px] font-normal opacity-70">
+                        {t('booking.payMethodCashHint')}
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  value: 'ONLINE',
+                  label: (
+                    <span className="flex flex-col leading-tight">
+                      <span>{t('booking.payMethodOnline')}</span>
+                      <span className="text-[11px] font-normal opacity-70">
+                        {t('booking.payMethodOnlineHint')}
+                      </span>
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </div>
 
           {bookAction.error ? <Alert variant="danger">{errorText(bookAction.error)}</Alert> : null}
 

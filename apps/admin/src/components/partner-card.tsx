@@ -8,6 +8,7 @@ import {
   fileUrl,
   localPhone,
   money,
+  RatingBadge,
   useAction,
   useErrorText,
 } from '@rentbook/ui/client';
@@ -110,6 +111,9 @@ export function PartnerCard({
             <span>
               {t('admin.joined')} {dateTime(partner.createdAt, locale)}
             </span>
+            {partner.rating ? (
+              <RatingBadge rating={partner.rating} count={partner.ratingCount} />
+            ) : null}
             {partner.wallet ? (
               <span className={partner.wallet.balance < 0 ? 'text-red-700' : ''}>
                 {t('admin.balance')} {money(partner.wallet.balance, locale)}

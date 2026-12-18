@@ -5,6 +5,7 @@ import { LoginForm, useAuth } from '@rentbook/ui/client';
 import {
   Banknote,
   LayoutDashboard,
+  LifeBuoy,
   PhoneCall,
   Route,
   Settings,
@@ -26,6 +27,7 @@ export function AdminShell({ title, children }: { title?: string; children: Reac
     { label: t('admin.trips'), href: '/trips', icon: Route },
     { label: t('admin.wallets'), href: '/wallets', icon: Wallet },
     { label: t('admin.leads'), href: '/leads', icon: PhoneCall },
+    { label: t('admin.support'), href: '/support', icon: LifeBuoy },
     { label: t('admin.fares'), href: '/fares', icon: Banknote },
     { label: t('admin.partners'), href: '/partners', icon: Users },
     { label: t('admin.settings'), href: '/settings', icon: Settings },

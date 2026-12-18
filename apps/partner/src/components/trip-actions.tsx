@@ -8,11 +8,13 @@ import {
   localPhone,
   money,
   number,
+  RatingBadge,
+  StarInput,
   TripStatusBadge,
   useAction,
   useErrorText,
 } from '@rentbook/ui/client';
-import { Banknote, MapPin, Navigation, Phone, Undo2 } from 'lucide-react';
+import { Banknote, Clock, MapPin, Navigation, Phone, Smartphone, Undo2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { vehicleIcons } from './vehicle-icons';
@@ -35,6 +37,9 @@ export function TripActions({
   const [completeOpen, setCompleteOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [waited, setWaited] = useState(String(trip.waitHours ? trip.waitHours * 60 : 0));
+  const [cashOpen, setCashOpen] = useState(false);
+  const [stars, setStars] = useState(0);
+  const [rated, setRated] = useState(false);
   const Icon = vehicleIcons[trip.vehicleType];
   const isRound = trip.type === 'ROUND_TRIP';
 
@@ -54,6 +59,24 @@ export function TripActions({
       setReleaseOpen(false);
       onChange(null);
     }
+  };
+
+  const cashReceived = async () => {
+    const updated = await action.run(() =>
+      api<TripDto>(`/partner/trips/${trip.id}/cash-received`, { body: {} }),
+    );
+    if (updated) {
+      setCashOpen(false);
+      onChange(updated);
+    }
+  };
+
+  const rate = async (value: number) => {
+    setStars(value);
+    const ok = await action.run(() =>
+      api(`/partner/trips/${trip.id}/rate`, { body: { stars: value } }),
+    );
+    if (ok) setRated(true);
   };
 
   let next: { label: string; run: () => void } | null = null;
@@ -122,16 +145,55 @@ export function TripActions({
             {t('trip.customer')}:{' '}
             <span className="font-medium text-foreground">
               {trip.customer.name || localPhone(trip.customer.phone)}
-            </span>
+            </span>{' '}
+            <RatingBadge rating={trip.customer.rating} count={trip.customer.ratingCount} />
           </div>
         ) : null}
       </div>
 
-      {trip.status === 'COMPLETED' ? (
+      {trip.status === 'COMPLETED' && trip.paymentMethod === 'ONLINE' ? (
+        trip.paymentStatus === 'PAID' ? (
+          <div className="mx-4 mb-4 flex items-center gap-2 rounded-2xl bg-emerald-500/10 p-4 font-semibold text-emerald-800">
+            <Smartphone className="size-5" />
+            {t('partner.paidOnlineDone', { amount: money(total - trip.commission, locale) })}
+          </div>
+        ) : (
+          <div className="mx-4 mb-4 flex flex-col gap-3 rounded-2xl bg-amber-500/10 p-4 text-amber-900">
+            <div className="flex items-center gap-2 font-semibold">
+              <Clock className="size-5" />
+              {t('partner.waitingPayment')} · {money(collect, locale)}
+            </div>
+            <p className="text-sm">{t('partner.customerPaysOnline')}</p>
+            <Button variant="outline" onClick={() => setCashOpen(true)}>
+              <Banknote />
+              {t('partner.cashInstead')}
+            </Button>
+          </div>
+        )
+      ) : trip.status === 'COMPLETED' ? (
         <div className="mx-4 mb-4 flex items-center gap-2 rounded-2xl bg-emerald-500/10 p-4 font-semibold text-emerald-800">
           <Banknote className="size-5" />
           {t('partner.collectCash', { amount: money(collect, locale) })}
         </div>
+      ) : trip.paymentMethod === 'ONLINE' ? (
+        <p className="mx-4 mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+          <Smartphone className="size-4" />
+          {t('partner.customerPaysOnline')}
+        </p>
+      ) : null}
+
+      {trip.status === 'COMPLETED' && !trip.myRating && !rated ? (
+        <div className="mx-4 mb-4 rounded-2xl border border-border p-3 text-center">
+          <div className="mb-1 text-sm font-medium">{t('partner.rateCustomer')}</div>
+          <StarInput
+            value={stars}
+            onChange={(n) => void rate(n)}
+            label={(n) => t('trip.stars', { count: n })}
+          />
+        </div>
+      ) : null}
+      {rated ? (
+        <p className="mx-4 mb-4 text-center text-sm text-emerald-700">{t('trip.ratingThanks')}</p>
       ) : null}
 
       {action.error ? (
@@ -219,6 +281,20 @@ export function TripActions({
         >
           {t('partner.steps.COMPLETED')}
         </Button>
+      </Sheet>
+
+      <Sheet open={cashOpen} onClose={() => setCashOpen(false)} title={t('partner.cashInstead')}>
+        <p className="text-sm">
+          {t('partner.cashInsteadConfirm', { amount: money(collect, locale) })}
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => setCashOpen(false)}>
+            {t('common.no')}
+          </Button>
+          <Button disabled={action.busy} onClick={() => void cashReceived()}>
+            {t('common.yes')}
+          </Button>
+        </div>
       </Sheet>
 
       <Sheet

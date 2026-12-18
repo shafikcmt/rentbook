@@ -84,11 +84,14 @@ async function main() {
   }
 
   const superAdminRole = await prisma.role.findUniqueOrThrow({ where: { name: 'SUPER_ADMIN' } });
+  // Set SUPER_ADMIN_PHONE (e.g. 01712345678) to your own number before seeding production.
+  const local = (process.env.SUPER_ADMIN_PHONE ?? '01700000000').replace(/\D/g, '').slice(-10);
+  const adminPhone = `+880${local}`;
   await prisma.user.upsert({
-    where: { phone: '+8801700000000' },
+    where: { phone: adminPhone },
     update: {},
     create: {
-      phone: '+8801700000000',
+      phone: adminPhone,
       name: 'Super Admin',
       status: 'ACTIVE',
       roles: { create: { roleId: superAdminRole.id } },

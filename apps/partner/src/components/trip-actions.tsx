@@ -1,0 +1,240 @@
+'use client';
+
+import type { TripDto, TripStatus } from '@rentbook/types';
+import { Alert, Badge, Button, Card, Field, Input, Sheet } from '@rentbook/ui';
+import {
+  api,
+  dateTime,
+  localPhone,
+  money,
+  number,
+  TripStatusBadge,
+  useAction,
+  useErrorText,
+} from '@rentbook/ui/client';
+import { Banknote, MapPin, Navigation, Phone, Undo2 } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { vehicleIcons } from './vehicle-icons';
+
+const mapLink = (lat: number, lng: number) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+
+/** The driver's current trip with one big "next step" button. */
+export function TripActions({
+  trip,
+  onChange,
+}: {
+  trip: TripDto;
+  onChange: (trip: TripDto | null) => void;
+}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const errorText = useErrorText();
+  const action = useAction();
+  const [completeOpen, setCompleteOpen] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [waited, setWaited] = useState(String(trip.waitHours ? trip.waitHours * 60 : 0));
+  const Icon = vehicleIcons[trip.vehicleType];
+  const isRound = trip.type === 'ROUND_TRIP';
+
+  const move = async (status: TripStatus, waitedMinutes?: number) => {
+    const updated = await action.run(() =>
+      api<TripDto>(`/partner/trips/${trip.id}/status`, { body: { status, waitedMinutes } }),
+    );
+    if (updated) {
+      setCompleteOpen(false);
+      onChange(updated);
+    }
+  };
+
+  const release = async () => {
+    const ok = await action.run(() => api(`/partner/trips/${trip.id}/release`, { body: {} }));
+    if (ok) {
+      setReleaseOpen(false);
+      onChange(null);
+    }
+  };
+
+  let next: { label: string; run: () => void } | null = null;
+  if (trip.status === 'ACCEPTED')
+    next = { label: t('partner.steps.DRIVER_ARRIVING'), run: () => void move('DRIVER_ARRIVING') };
+  else if (trip.status === 'DRIVER_ARRIVING')
+    next = { label: t('partner.steps.IN_PROGRESS'), run: () => void move('IN_PROGRESS') };
+  else if (trip.status === 'IN_PROGRESS' || trip.status === 'WAITING')
+    next = {
+      label: t('partner.steps.COMPLETED'),
+      run: () => (isRound ? setCompleteOpen(true) : void move('COMPLETED')),
+    };
+
+  const total = (trip.finalFare ?? 0) + trip.waitingCharge;
+  const collect = total - Math.min(trip.discount, total);
+  const nav =
+    trip.status === 'IN_PROGRESS' || trip.status === 'WAITING'
+      ? { lat: trip.dropLat, lng: trip.dropLng }
+      : { lat: trip.pickupLat, lng: trip.pickupLng };
+
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex items-center gap-3 border-b border-border p-4">
+        <span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary">
+          <Icon className="size-5" />
+        </span>
+        <div className="flex-1">
+          <div className="text-xs text-muted-foreground">{trip.code}</div>
+          <TripStatusBadge status={trip.status} />
+        </div>
+        <div className="text-right">
+          <div className="text-xl font-bold tabular-nums">{money(trip.finalFare, locale)}</div>
+          {isRound ? (
+            <div className="text-xs text-muted-foreground">{t('trip.roundTrip')}</div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="space-y-2 p-4 text-sm">
+        <div className="flex gap-2">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-primary" />
+          <span>{trip.pickupAddress}</span>
+        </div>
+        <div className="flex gap-2">
+          <Navigation className="mt-0.5 size-4 shrink-0" />
+          <span>{trip.dropAddress}</span>
+        </div>
+        <div className="flex flex-wrap gap-2 pt-1">
+          {trip.distanceKm ? (
+            <Badge variant="muted">
+              {number(trip.distanceKm, locale)} {t('common.km')}
+            </Badge>
+          ) : null}
+          {trip.scheduledAt ? (
+            <Badge>{t('trip.scheduledFor', { time: dateTime(trip.scheduledAt, locale) })}</Badge>
+          ) : null}
+          {trip.waitHours ? (
+            <Badge variant="muted">
+              {t('booking.waitHours')}: {number(trip.waitHours, locale)} {t('common.hours')}
+            </Badge>
+          ) : null}
+        </div>
+        {trip.note ? <p className="rounded-xl bg-muted p-3 text-xs">{trip.note}</p> : null}
+        {trip.customer ? (
+          <div className="pt-1 text-xs text-muted-foreground">
+            {t('trip.customer')}:{' '}
+            <span className="font-medium text-foreground">
+              {trip.customer.name || localPhone(trip.customer.phone)}
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      {trip.status === 'COMPLETED' ? (
+        <div className="mx-4 mb-4 flex items-center gap-2 rounded-2xl bg-emerald-500/10 p-4 font-semibold text-emerald-800">
+          <Banknote className="size-5" />
+          {t('partner.collectCash', { amount: money(collect, locale) })}
+        </div>
+      ) : null}
+
+      {action.error ? (
+        <div className="px-4 pb-3">
+          <Alert variant="danger">{errorText(action.error)}</Alert>
+        </div>
+      ) : null}
+
+      {!['COMPLETED', 'CANCELLED'].includes(trip.status) ? (
+        <div className="grid gap-2 border-t border-border p-4">
+          <div className="grid grid-cols-2 gap-2">
+            {trip.customer?.phone ? (
+              <Button asChild variant="secondary" size="lg">
+                <a href={`tel:${localPhone(trip.customer.phone)}`}>
+                  <Phone />
+                  {t('partner.callCustomer')}
+                </a>
+              </Button>
+            ) : null}
+            <Button asChild variant="outline" size="lg">
+              <a href={mapLink(nav.lat, nav.lng)} target="_blank" rel="noopener noreferrer">
+                <Navigation />
+                {t('partner.openMap')}
+              </a>
+            </Button>
+          </div>
+          {isRound && trip.status === 'IN_PROGRESS' ? (
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={action.busy}
+              onClick={() => void move('WAITING')}
+            >
+              {t('partner.steps.WAITING')}
+            </Button>
+          ) : null}
+          {isRound && trip.status === 'WAITING' ? (
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={action.busy}
+              onClick={() => void move('IN_PROGRESS')}
+            >
+              {t('partner.steps.RESUME')}
+            </Button>
+          ) : null}
+          {next ? (
+            <Button size="lg" className="h-14 text-base" disabled={action.busy} onClick={next.run}>
+              {next.label}
+            </Button>
+          ) : null}
+          {trip.status === 'ACCEPTED' || trip.status === 'DRIVER_ARRIVING' ? (
+            <button
+              type="button"
+              onClick={() => setReleaseOpen(true)}
+              className="mx-auto mt-1 inline-flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground"
+            >
+              <Undo2 className="size-4" />
+              {t('partner.release')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <Sheet
+        open={completeOpen}
+        onClose={() => setCompleteOpen(false)}
+        title={t('partner.steps.COMPLETED')}
+      >
+        <Field label={t('partner.waitedMinutes')}>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={4320}
+            value={waited}
+            onChange={(e) => setWaited(e.target.value)}
+          />
+        </Field>
+        <Button
+          size="lg"
+          className="mt-4 w-full"
+          disabled={action.busy}
+          onClick={() => void move('COMPLETED', Math.max(0, Number(waited) || 0))}
+        >
+          {t('partner.steps.COMPLETED')}
+        </Button>
+      </Sheet>
+
+      <Sheet
+        open={releaseOpen}
+        onClose={() => setReleaseOpen(false)}
+        title={t('partner.releaseConfirm')}
+      >
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => setReleaseOpen(false)}>
+            {t('common.no')}
+          </Button>
+          <Button variant="destructive" disabled={action.busy} onClick={() => void release()}>
+            {t('common.yes')}
+          </Button>
+        </div>
+      </Sheet>
+    </Card>
+  );
+}

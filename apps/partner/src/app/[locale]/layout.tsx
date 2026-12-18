@@ -4,6 +4,7 @@ import { setRequestLocale } from 'next-intl/server';
 import { Hind_Siliguri, Inter } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { Providers } from '@/components/providers';
 import { routing } from '@/i18n/routing';
 import '../globals.css';
 
@@ -16,6 +17,7 @@ const hind = Hind_Siliguri({
 
 export const metadata: Metadata = {
   title: { default: 'RentBook Partner', template: '%s | RentBook' },
+  robots: { index: false, follow: false },
   description: 'RentBook owner and driver panel',
 };
 
@@ -37,7 +39,9 @@ export default async function LocaleLayout({
   return (
     <html lang={locale} className={`${inter.variable} ${hind.variable}`}>
       <body className="min-h-dvh">
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <NextIntlClientProvider>
+          <Providers>{children}</Providers>
+        </NextIntlClientProvider>
       </body>
     </html>
   );

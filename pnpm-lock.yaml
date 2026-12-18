@@ -248,6 +248,9 @@ importers:
       '@rentbook/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@rentbook/mobile':
+        specifier: workspace:*
+        version: link:../../packages/mobile
       '@rentbook/types':
         specifier: workspace:*
         version: link:../../packages/types

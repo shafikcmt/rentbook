@@ -6,10 +6,42 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "ios": { "bundleIdentifier": "bd.rentbook.partner", "supportsTablet": false },
-    "android": { "package": "bd.rentbook.partner" },
-    "web": { "bundler": "metro", "output": "single" },
-    "plugins": ["expo-router", "expo-localization"],
-    "experiments": { "typedRoutes": true }
+    "ios": {
+      "bundleIdentifier": "bd.rentbook.partner",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "bd.rentbook.partner",
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "RentBook Partner shares your location with customers during a trip and finds trips near you."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0f9d58"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    }
   }
 }

@@ -589,9 +589,20 @@ export const en = {
     notPartner: 'This panel is for owners and drivers.',
   },
   driver: {
+    newRequests: 'New trip requests',
+    signupTitle: 'Become a RentBook partner',
+    signupBody:
+      'Sign up once on the partner website with your NID, licence and vehicle papers. Then come back here to get trips.',
+    openSignup: 'Open sign-up',
+    checkAgain: 'I have signed up, check again',
+    account: 'Account',
+    manageOnWeb: 'Add or change vehicles on the partner website',
+    keepOpen: 'Keep the app open while online so customers can see you on the map.',
+    bidAmount: 'Your price',
+    sendBid: 'Send bid',
+    newRequestsHint: 'Pull down to refresh',
     goOnline: 'Go online',
     goOffline: 'Go offline',
-    newRequests: 'New trip requests',
   },
   errors: {
     WALLET_BLOCKED: 'Your dues passed the limit. Pay with bKash to get trips again.',

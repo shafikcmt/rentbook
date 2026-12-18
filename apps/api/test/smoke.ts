@@ -5,6 +5,7 @@
  *
  * Covers: OTP login, quote, fixed trip, partner sign-up, admin approval, accept,
  * status steps, cash completion + commission, bidding route, bKash (mock) dues payment.
+ * Phase 2: live location, online (bKash) trip payment, ratings both ways, support tickets, push tokens.
  */
 import assert from 'node:assert/strict';
 
@@ -204,7 +205,116 @@ async function main() {
   );
   await call('PATCH', '/settings', admin.accessToken, { gtm_id: '' });
 
-  console.log('✔ Phase 1 smoke test passed');
+  // ---------- Phase 2 ----------
+  await call('POST', '/partner/online', driver.accessToken, {
+    online: true,
+    lat: 23.81,
+    lng: 90.37,
+  });
+  const online = await call('POST', '/trips', cust.accessToken, {
+    vehicleType: 'CAR',
+    tripType: 'ONE_WAY',
+    ...pickup,
+    ...drop,
+    paymentMethod: 'ONLINE',
+  });
+  assert.equal(online.paymentMethod, 'ONLINE');
+  await call('POST', `/partner/requests/${online.id}/accept`, driver.accessToken);
+  await call('POST', '/partner/location', driver.accessToken, { lat: 23.8, lng: 90.38 });
+  const tracked = await call('GET', `/trips/${online.id}`, cust.accessToken);
+  assert.equal(tracked.driverLocation?.lat, 23.8, 'customer sees live driver location');
+  for (const status of ['IN_PROGRESS', 'COMPLETED']) {
+    await call('POST', `/partner/trips/${online.id}/status`, driver.accessToken, { status });
+  }
+  const unpaid = await call('GET', `/trips/${online.id}`, cust.accessToken);
+  assert.equal(unpaid.paymentStatus, 'UNPAID');
+  assert.ok(unpaid.amountDue > 0, 'amount due online');
+  assert.equal(unpaid.driverLocation, null, 'no location after the trip');
+  const before = (await call('GET', '/partner/wallet', driver.accessToken)).balance;
+
+  const tripPay = await call('POST', `/trips/${online.id}/pay`, cust.accessToken, {
+    returnTo: 'app',
+  });
+  const paymentID = new URL(tripPay.url).searchParams.get('paymentID');
+  const tripCb = await fetch(
+    `${API}/payments/bkash/callback?paymentID=${encodeURIComponent(paymentID ?? '')}&status=success`,
+    { redirect: 'manual' },
+  );
+  assert.match(tripCb.headers.get('location') ?? '', /^rentbook:\/\/trips\/.+payment=success/);
+  const paid = await call('GET', `/trips/${online.id}`, cust.accessToken);
+  assert.equal(paid.paymentStatus, 'PAID');
+  assert.equal(paid.amountDue, 0);
+  const after = (await call('GET', '/partner/wallet', driver.accessToken)).balance;
+  assert.equal(
+    after - before,
+    paid.finalFare + paid.waitingCharge - paid.commission,
+    'online earning credited minus commission',
+  );
+  await assert.rejects(
+    call('POST', `/trips/${online.id}/pay`, cust.accessToken, {}),
+    /Nothing to pay/,
+  );
+
+  // Ratings both ways, once each
+  await call('POST', `/trips/${online.id}/rate`, cust.accessToken, { stars: 5, comment: 'ভালো' });
+  await assert.rejects(
+    call('POST', `/trips/${online.id}/rate`, cust.accessToken, { stars: 4 }),
+    /already rated/,
+  );
+  await call('POST', `/partner/trips/${online.id}/rate`, driver.accessToken, { stars: 4 });
+  const rated = await call('GET', `/trips/${online.id}`, cust.accessToken);
+  assert.equal(rated.myRating.stars, 5);
+  assert.equal(rated.driver.rating, 5);
+
+  // Online trip paid in cash instead
+  const cashInstead = await call('POST', '/trips', cust.accessToken, {
+    vehicleType: 'CAR',
+    tripType: 'ONE_WAY',
+    ...pickup,
+    ...drop,
+    paymentMethod: 'ONLINE',
+  });
+  await call('POST', `/partner/requests/${cashInstead.id}/accept`, driver.accessToken);
+  for (const status of ['IN_PROGRESS', 'COMPLETED']) {
+    await call('POST', `/partner/trips/${cashInstead.id}/status`, driver.accessToken, { status });
+  }
+  const settled = await call(
+    'POST',
+    `/partner/trips/${cashInstead.id}/cash-received`,
+    driver.accessToken,
+  );
+  assert.equal(settled.paymentMethod, 'CASH');
+  assert.equal(settled.paymentStatus, 'PAID');
+
+  // Support ticket: user asks, admin answers
+  const ticket = await call('POST', '/support', cust.accessToken, {
+    subject: 'ভাড়া নিয়ে প্রশ্ন',
+    body: 'ওয়েটিং চার্জ কীভাবে হিসাব হয়?',
+    tripId: online.id,
+  });
+  assert.equal(ticket.status, 'OPEN');
+  const inbox = await call('GET', '/admin/support?status=OPEN', admin.accessToken);
+  assert.ok(inbox.items.some((t: { id: string }) => t.id === ticket.id));
+  await call('POST', `/admin/support/${ticket.id}/reply`, admin.accessToken, {
+    body: 'প্রতি শুরু হওয়া ঘণ্টায়।',
+  });
+  const answered = await call('GET', `/support/${ticket.id}`, cust.accessToken);
+  assert.equal(answered.status, 'ANSWERED');
+  assert.equal(answered.messages.length, 2);
+  await assert.rejects(call('GET', `/support/${ticket.id}`, driver.accessToken), /404/);
+
+  // Push tokens
+  await assert.rejects(
+    call('POST', '/push/register', cust.accessToken, { token: 'nope', app: 'customer' }),
+    /Invalid push token/,
+  );
+  await call('POST', '/push/register', cust.accessToken, {
+    token: `ExponentPushToken[smoke${rand()}]`,
+    app: 'customer',
+    platform: 'android',
+  });
+
+  console.log('✔ Phase 1 + 2 smoke test passed');
 }
 
 main().catch((error) => {

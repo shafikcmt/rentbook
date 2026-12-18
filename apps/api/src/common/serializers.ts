@@ -1,9 +1,11 @@
+import { ACTIVE_TRIP_STATUSES } from '@rentbook/types';
 import type {
   AdminPartnerDto,
   BidDto,
   FareDto,
   MeDto,
   PersonDto,
+  RatingDto,
   TransactionDto,
   TripDto,
   UserRole,
@@ -12,7 +14,13 @@ import type {
 import type { Prisma } from '../generated/prisma/client';
 
 type VehicleRow = Prisma.VehicleGetPayload<object>;
-type UserLite = { id: string; name: string; phone: string };
+type UserLite = {
+  id: string;
+  name: string;
+  phone: string;
+  ratingAvg?: number;
+  ratingCount?: number;
+};
 
 export function toVehicle(v: VehicleRow): VehicleDto {
   return {
@@ -43,12 +51,27 @@ export function toVehicleLite(v: VehicleRow) {
   };
 }
 
+const personSelect = {
+  id: true,
+  name: true,
+  phone: true,
+  ratingAvg: true,
+  ratingCount: true,
+} as const;
+
 export function toPerson(u: UserLite, completedTrips?: number): PersonDto {
-  return { id: u.id, name: u.name, phone: u.phone, completedTrips };
+  return {
+    id: u.id,
+    name: u.name,
+    phone: u.phone,
+    completedTrips,
+    rating: u.ratingCount ? u.ratingAvg : null,
+    ratingCount: u.ratingCount ?? 0,
+  };
 }
 
 export const bidInclude = {
-  bidder: { select: { id: true, name: true, phone: true } },
+  bidder: { select: personSelect },
   vehicle: true,
 } satisfies Prisma.BidInclude;
 
@@ -67,8 +90,8 @@ export function toBid(b: BidRow, completedTrips?: number): BidDto {
 }
 
 export const tripInclude = {
-  customer: { select: { id: true, name: true, phone: true } },
-  driver: { select: { id: true, name: true, phone: true } },
+  customer: { select: personSelect },
+  driver: { select: personSelect },
   vehicle: true,
 } satisfies Prisma.TripInclude;
 
@@ -76,9 +99,25 @@ type TripRow = Prisma.TripGetPayload<{ include: typeof tripInclude }>;
 
 export function toTrip(
   t: TripRow,
-  extra: { bids?: BidDto[]; myBid?: BidDto | null; hidePhones?: boolean } = {},
+  extra: {
+    bids?: BidDto[];
+    myBid?: BidDto | null;
+    hidePhones?: boolean;
+    myRating?: RatingDto | null;
+    /** Include the driver's live position (customer view of an active trip) */
+    withLocation?: boolean;
+  } = {},
 ): TripDto {
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
+  const v = t.vehicle;
+  const live =
+    extra.withLocation &&
+    v?.lat != null &&
+    v.lng != null &&
+    v.locationAt &&
+    ACTIVE_TRIP_STATUSES.includes(t.status)
+      ? { lat: v.lat, lng: v.lng, at: v.locationAt.toISOString() }
+      : null;
   return {
     id: t.id,
     code: t.code,
@@ -118,7 +157,25 @@ export function toTrip(
     vehicle: t.vehicle ? toVehicleLite(t.vehicle) : null,
     bids: extra.bids,
     myBid: extra.myBid,
+    driverLocation: live,
+    myRating: extra.myRating,
+    amountDue: amountDue(t),
   };
+}
+
+/** What the customer still has to pay online (completed ONLINE trips not paid yet). */
+export function amountDue(t: {
+  status: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  finalFare: number | null;
+  waitingCharge: number;
+  discount: number;
+}): number {
+  if (t.status !== 'COMPLETED' || t.paymentMethod !== 'ONLINE' || t.paymentStatus !== 'UNPAID')
+    return 0;
+  const total = (t.finalFare ?? 0) + t.waitingCharge;
+  return total - Math.min(t.discount, total);
 }
 
 type FareRow = Prisma.FareGetPayload<object>;
@@ -196,6 +253,8 @@ export function toAdminPartner(u: PartnerRow): AdminPartnerDto {
     rejectReason: u.rejectReason,
     createdAt: u.createdAt.toISOString(),
     vehicles: u.ownedVehicles.map(toVehicle),
+    rating: u.ratingCount ? u.ratingAvg : null,
+    ratingCount: u.ratingCount,
     wallet: u.wallet
       ? {
           balance: u.wallet.balance,

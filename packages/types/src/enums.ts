@@ -55,6 +55,15 @@ export const PaymentMethod = {
 } as const;
 export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
 
+export const TicketStatus = {
+  /** Waiting for the support team */
+  OPEN: 'OPEN',
+  /** Support replied, waiting for the user */
+  ANSWERED: 'ANSWERED',
+  CLOSED: 'CLOSED',
+} as const;
+export type TicketStatus = (typeof TicketStatus)[keyof typeof TicketStatus];
+
 export const Locale = {
   BN: 'bn',
   EN: 'en',

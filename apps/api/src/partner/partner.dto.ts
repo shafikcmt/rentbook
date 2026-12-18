@@ -75,6 +75,11 @@ export class OnlineDto {
   @IsOptional() @IsLongitude() lng?: number;
 }
 
+export class LocationDto {
+  @IsLatitude() lat: number;
+  @IsLongitude() lng: number;
+}
+
 export class BidDto {
   @IsInt() @Min(1) amount: number;
   @IsOptional() @IsString() @MaxLength(140) message?: string;
@@ -90,4 +95,6 @@ export class StatusDto {
 
 export class PayDuesDto {
   @IsInt() @Min(1000) @Max(5_000_000) amount: number;
+  /** "app" sends the driver back into the driver app after bKash */
+  @IsOptional() @IsIn(['web', 'app']) returnTo?: 'web' | 'app';
 }

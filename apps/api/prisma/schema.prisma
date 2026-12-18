@@ -96,6 +96,12 @@ enum TransactionType {
   ADJUSTMENT // manual correction by admin
 }
 
+enum TicketStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
 enum TransactionStatus {
   PENDING
   SUCCESS
@@ -115,24 +121,32 @@ model Role {
 }
 
 model User {
-  id            String     @id @default(cuid())
-  phone         String     @unique // +8801XXXXXXXXX, primary login (OTP)
-  email         String?    @unique
-  name          String
-  avatarUrl     String?
-  passwordHash  String? // optional, for admin/partner web login
-  locale        String     @default("bn")
-  status        UserStatus @default(PENDING_VERIFICATION)
-  nidNumber     String? // national ID, required for owners/drivers
-  licenseNumber String? // driving licence, required for drivers
+  id              String           @id @default(cuid())
+  phone           String           @unique // +8801XXXXXXXXX, primary login (OTP)
+  email           String?          @unique
+  name            String
+  avatarUrl       String?
+  passwordHash    String? // optional, for admin/partner web login
+  locale          String           @default("bn")
+  status          UserStatus       @default(PENDING_VERIFICATION)
+  nidNumber       String? // national ID, required for owners/drivers
+  licenseNumber   String? // driving licence, required for drivers
   nidPhotoUrl     String?
   licensePhotoUrl String?
   rejectReason    String? // shown to owners/drivers when the admin rejects their papers
-  referralCode    String? @unique // share code, e.g. "RB4K7Q"
+  referralCode    String?          @unique // share code, e.g. "RB4K7Q"
   referredById    String?
-  referredBy      User?   @relation("Referrals", fields: [referredById], references: [id])
-  referrals       User[]  @relation("Referrals")
-  roles         UserRole[]
+  referredBy      User?            @relation("Referrals", fields: [referredById], references: [id])
+  referrals       User[]           @relation("Referrals")
+  ratingAvg       Float            @default(0) // average stars received (1–5)
+  ratingCount     Int              @default(0)
+  roles           UserRole[]
+  ratingsGiven    Rating[]         @relation("RatingFrom")
+  ratingsReceived Rating[]         @relation("RatingTo")
+  tickets         SupportTicket[]
+  ticketMessages  SupportMessage[]
+  pushTokens      PushToken[]
+  payments        Payment[]
 
   ownedVehicles  Vehicle[] @relation("VehicleOwner")
   drivenVehicles Vehicle[] @relation("VehicleDriver")
@@ -181,6 +195,8 @@ model Vehicle {
   isOnline   Boolean                                @default(false)
   // Live location for nearby matching (PostGIS). Query with $queryRaw + ST_DWithin.
   location   Unsupported("geography(Point, 4326)")?
+  lat        Float? // same point as `location`, plain floats for easy reads
+  lng        Float?
   locationAt DateTime?
 
   trips Trip[]
@@ -252,7 +268,7 @@ model Trip {
   scheduledAt   DateTime? // null = now
   note          String? // goods description, helper needed, etc.
   waitHours     Int? // up-down trips: hours the customer expects the driver to wait
-  waitedMinutes Int     @default(0) // actual waiting entered by the driver at completion
+  waitedMinutes Int       @default(0) // actual waiting entered by the driver at completion
   fromArea      String? // nearest district of pickup (for route fares and reports)
   toArea        String?
   source        String? // ad / landing page attribution, e.g. "fb:truck-dhaka"
@@ -268,8 +284,12 @@ model Trip {
   paymentMethod PaymentMethod @default(CASH)
   paymentStatus PaymentStatus @default(UNPAID)
 
-  bids         Bid[]
-  transactions Transaction[]
+  bids           Bid[]
+  transactions   Transaction[]
+  ratings        Rating[]
+  payments       Payment[]
+  tickets        SupportTicket[]
+  reminderSentAt DateTime? // scheduled-trip reminder
 
   acceptedAt   DateTime?
   arrivedAt    DateTime?
@@ -369,4 +389,87 @@ model Setting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+// ---------- Phase 2: ratings, online payments, support, push ----------
+
+model Rating {
+  id        String   @id @default(cuid())
+  tripId    String
+  trip      Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  fromId    String
+  from      User     @relation("RatingFrom", fields: [fromId], references: [id])
+  toId      String
+  to        User     @relation("RatingTo", fields: [toId], references: [id])
+  stars     Int // 1–5
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@unique([tripId, fromId])
+  @@index([toId, createdAt])
+}
+
+/**
+ * Customer pays a trip online (bKash) through the merchant account.
+ */
+model Payment {
+  id        String            @id @default(cuid())
+  tripId    String
+  trip      Trip              @relation(fields: [tripId], references: [id])
+  userId    String
+  user      User              @relation(fields: [userId], references: [id])
+  amount    Int // poisha
+  method    String            @default("bkash")
+  status    TransactionStatus @default(PENDING)
+  reference String?           @unique // gateway payment id
+  trxId     String? // gateway transaction id after success
+  returnTo  String            @default("web") // "web" or "app"
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([tripId])
+}
+
+model SupportTicket {
+  id        String           @id @default(cuid())
+  code      String           @unique // e.g. "T-4K7Q2"
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  tripId    String?
+  trip      Trip?            @relation(fields: [tripId], references: [id])
+  subject   String
+  status    TicketStatus     @default(OPEN)
+  messages  SupportMessage[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([userId])
+}
+
+model SupportMessage {
+  id        String        @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User          @relation(fields: [authorId], references: [id])
+  fromStaff Boolean       @default(false)
+  body      String
+  createdAt DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+/**
+ * Expo push token of a device (customer or driver app).
+ */
+model PushToken {
+  token     String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  app       String // "customer" | "driver"
+  platform  String? // "android" | "ios"
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }

@@ -2,14 +2,19 @@ import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/comm
 import type { Request } from 'express';
 import { type AuthUser, AuthGuard, CurrentUser } from '../common/auth.guard';
 import { clientContext } from '../tracking/client-context';
-import { CancelTripDto, CreateTripDto } from './trips.dto';
+import { PaymentsService } from '../payments/payments.service';
+import { RateDto } from '../ratings/ratings.dto';
+import { CancelTripDto, CreateTripDto, PayTripDto } from './trips.dto';
 import { TripsService } from './trips.service';
 
 /** Customer trip endpoints. Any logged-in user can book. */
 @Controller('trips')
 @UseGuards(AuthGuard)
 export class TripsController {
-  constructor(private readonly trips: TripsService) {}
+  constructor(
+    private readonly trips: TripsService,
+    private readonly payments: PaymentsService,
+  ) {}
 
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateTripDto, @Req() req: Request) {
@@ -34,5 +39,16 @@ export class TripsController {
   @Post(':id/bids/:bidId/accept')
   acceptBid(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('bidId') bidId: string) {
     return this.trips.acceptBid(user.id, id, bidId);
+  }
+
+  @Post(':id/rate')
+  rate(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: RateDto) {
+    return this.trips.rateDriver(user.id, id, dto.stars, dto.comment);
+  }
+
+  /** Start a bKash payment for a completed ONLINE trip. Returns the URL to open. */
+  @Post(':id/pay')
+  pay(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: PayTripDto) {
+    return this.payments.startTripPayment(user.id, id, dto.returnTo ?? 'web');
   }
 }

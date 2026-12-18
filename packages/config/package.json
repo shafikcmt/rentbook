@@ -1,0 +1,26 @@
+{
+  "name": "@rentbook/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./eslint/base": "./eslint/base.js",
+    "./eslint/next": "./eslint/next.js",
+    "./eslint/react-native": "./eslint/react-native.js",
+    "./typescript/base.json": "./typescript/base.json",
+    "./typescript/library.json": "./typescript/library.json",
+    "./typescript/nextjs.json": "./typescript/nextjs.json",
+    "./typescript/nestjs.json": "./typescript/nestjs.json"
+  },
+  "dependencies": {
+    "@eslint/js": "^9.39.0",
+    "@next/eslint-plugin-next": "16.5.3",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.76.0"
+  },
+  "peerDependencies": {
+    "eslint": "^9.0.0"
+  }
+}

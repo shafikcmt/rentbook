@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "RentBook Partner",
+    "slug": "rentbook-partner",
+    "scheme": "rentbook-partner",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": { "bundleIdentifier": "bd.rentbook.partner", "supportsTablet": false },
+    "android": { "package": "bd.rentbook.partner" },
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": ["expo-router", "expo-localization"],
+    "experiments": { "typedRoutes": true }
+  }
+}

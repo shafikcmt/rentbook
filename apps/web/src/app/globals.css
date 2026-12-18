@@ -1,0 +1,13 @@
+@import '@rentbook/ui/styles.css';
+
+@utility field-input {
+  width: 100%;
+  background: transparent;
+  font-size: 0.95rem;
+  font-weight: 500;
+  outline: none;
+  &::placeholder {
+    color: var(--color-muted-foreground);
+    font-weight: 400;
+  }
+}

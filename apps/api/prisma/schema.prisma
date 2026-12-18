@@ -1,0 +1,325 @@
+// RentBook database schema (PostgreSQL + PostGIS).
+// Money is stored as integer poisha (1 BDT = 100 poisha). Never use floats for money.
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  moduleFormat    = "cjs"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [postgis]
+}
+
+// ---------------------------------------------------------------------------
+// Enums (keep in sync with packages/types/src/enums.ts)
+// ---------------------------------------------------------------------------
+
+enum RoleName {
+  SUPER_ADMIN
+  ADMIN
+  OWNER
+  DRIVER
+  CUSTOMER
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  BLOCKED
+}
+
+enum VehicleType {
+  BIKE
+  CAR
+  MICROBUS
+  PICKUP
+  TRUCK
+}
+
+enum VehicleStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  INACTIVE
+  REJECTED
+}
+
+enum TripType {
+  ONE_WAY
+  ROUND_TRIP
+}
+
+enum PricingMode {
+  FIXED
+  BIDDING
+}
+
+enum TripStatus {
+  REQUESTED
+  BIDDING
+  ACCEPTED
+  DRIVER_ARRIVING
+  IN_PROGRESS
+  WAITING
+  COMPLETED
+  CANCELLED
+}
+
+enum BidStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum PaymentMethod {
+  CASH
+  ONLINE
+  WALLET
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+
+enum TransactionType {
+  TRIP_EARNING // fare credited to the owner/driver (online payments)
+  COMMISSION // platform commission debited from the owner/driver
+  TOP_UP // owner/driver pays dues or tops up via bKash
+  WITHDRAWAL // payout to owner/driver
+  REFUND
+  ADJUSTMENT // manual correction by admin
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+// ---------------------------------------------------------------------------
+// Users & roles: one account works on web and mobile apps.
+// ---------------------------------------------------------------------------
+
+model Role {
+  id          String     @id @default(cuid())
+  name        RoleName   @unique
+  description String?
+  users       UserRole[]
+  createdAt   DateTime   @default(now())
+}
+
+model User {
+  id            String     @id @default(cuid())
+  phone         String     @unique // +8801XXXXXXXXX, primary login (OTP)
+  email         String?    @unique
+  name          String
+  avatarUrl     String?
+  passwordHash  String? // optional, for admin/partner web login
+  locale        String     @default("bn")
+  status        UserStatus @default(PENDING_VERIFICATION)
+  nidNumber     String? // national ID, required for owners/drivers
+  licenseNumber String? // driving licence, required for drivers
+  roles         UserRole[]
+
+  ownedVehicles  Vehicle[] @relation("VehicleOwner")
+  drivenVehicles Vehicle[] @relation("VehicleDriver")
+  customerTrips  Trip[]    @relation("TripCustomer")
+  driverTrips    Trip[]    @relation("TripDriver")
+  bids           Bid[]
+  wallet         Wallet?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model UserRole {
+  userId     String
+  roleId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([userId, roleId])
+}
+
+// ---------------------------------------------------------------------------
+// Vehicles
+// ---------------------------------------------------------------------------
+
+model Vehicle {
+  id                 String        @id @default(cuid())
+  type               VehicleType
+  status             VehicleStatus @default(PENDING_APPROVAL)
+  registrationNumber String        @unique // e.g. "DHAKA METRO-GA 12-3456"
+  brand              String?
+  model              String?
+  color              String?
+  seats              Int?
+  capacityKg         Int? // pickups & trucks
+  photoUrls          String[]
+
+  ownerId  String
+  owner    User    @relation("VehicleOwner", fields: [ownerId], references: [id])
+  driverId String?
+  driver   User?   @relation("VehicleDriver", fields: [driverId], references: [id])
+
+  isOnline   Boolean                                @default(false)
+  // Live location for nearby matching (PostGIS). Query with $queryRaw + ST_DWithin.
+  location   Unsupported("geography(Point, 4326)")?
+  locationAt DateTime?
+
+  trips Trip[]
+  bids  Bid[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([type, status, isOnline])
+}
+
+// ---------------------------------------------------------------------------
+// Fares: admin controls fixed rates and the min/max range owners may bid in.
+// ---------------------------------------------------------------------------
+
+model Fare {
+  id          String      @id @default(cuid())
+  vehicleType VehicleType
+  pricingMode PricingMode @default(FIXED)
+  // Optional route scope for long routes, e.g. "Dhaka" -> "Chattogram". Null = applies everywhere.
+  fromArea    String?
+  toArea      String?
+
+  baseFare        Int // poisha
+  perKm           Int // poisha per km
+  perMinute       Int     @default(0) // poisha per minute in trip
+  minFare         Int // lowest fare / lowest allowed bid
+  maxFare         Int // highest allowed bid
+  waitingPerHour  Int     @default(0) // round-trip waiting charge per started hour
+  freeWaitMinutes Int     @default(0)
+  commissionPct   Decimal @db.Decimal(5, 2) // platform commission, e.g. 10.00
+
+  isActive  Boolean  @default(true)
+  trips     Trip[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([vehicleType, isActive])
+}
+
+// ---------------------------------------------------------------------------
+// Trips & bids
+// ---------------------------------------------------------------------------
+
+model Trip {
+  id          String      @id @default(cuid())
+  code        String      @unique // short human-friendly code, e.g. "RB-7K3Q"
+  type        TripType    @default(ONE_WAY)
+  vehicleType VehicleType
+  pricingMode PricingMode @default(FIXED)
+  status      TripStatus  @default(REQUESTED)
+
+  customerId String
+  customer   User     @relation("TripCustomer", fields: [customerId], references: [id])
+  driverId   String?
+  driver     User?    @relation("TripDriver", fields: [driverId], references: [id])
+  vehicleId  String?
+  vehicle    Vehicle? @relation(fields: [vehicleId], references: [id])
+  fareId     String?
+  fare       Fare?    @relation(fields: [fareId], references: [id])
+
+  pickupAddress String
+  pickupLat     Float
+  pickupLng     Float
+  dropAddress   String
+  dropLat       Float
+  dropLng       Float
+  distanceKm    Float?
+  scheduledAt   DateTime? // null = now
+  note          String? // goods description, helper needed, etc.
+
+  estimatedFare Int? // poisha, from the admin fare
+  finalFare     Int? // poisha, agreed fare (fixed or accepted bid)
+  waitingCharge Int  @default(0)
+  commission    Int  @default(0)
+
+  paymentMethod PaymentMethod @default(CASH)
+  paymentStatus PaymentStatus @default(UNPAID)
+
+  bids         Bid[]
+  transactions Transaction[]
+
+  acceptedAt   DateTime?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  cancelReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, vehicleType])
+  @@index([customerId])
+  @@index([driverId])
+}
+
+model Bid {
+  id        String    @id @default(cuid())
+  tripId    String
+  trip      Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  bidderId  String // owner or driver
+  bidder    User      @relation(fields: [bidderId], references: [id])
+  vehicleId String
+  vehicle   Vehicle   @relation(fields: [vehicleId], references: [id])
+  amount    Int // poisha, must be within Fare.minFare..Fare.maxFare
+  message   String?
+  status    BidStatus @default(PENDING)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([tripId, bidderId])
+  @@index([tripId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Wallet & transactions
+// Cash trips: commission is debited, so the wallet can go negative.
+// When balance < -negativeLimit the user is blocked until dues are paid via bKash.
+// ---------------------------------------------------------------------------
+
+model Wallet {
+  id            String        @id @default(cuid())
+  userId        String        @unique
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance       Int           @default(0) // poisha, may be negative
+  negativeLimit Int           @default(100000) // poisha (৳1,000 default)
+  isBlocked     Boolean       @default(false)
+  transactions  Transaction[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model Transaction {
+  id           String            @id @default(cuid())
+  walletId     String
+  wallet       Wallet            @relation(fields: [walletId], references: [id])
+  tripId       String?
+  trip         Trip?             @relation(fields: [tripId], references: [id])
+  type         TransactionType
+  status       TransactionStatus @default(PENDING)
+  amount       Int // poisha, positive = credit, negative = debit
+  balanceAfter Int? // poisha, wallet balance after this transaction succeeded
+  method       String? // "bkash", "nagad", "card", "cash", "system"
+  reference    String? // gateway transaction id
+  note         String?
+  createdAt    DateTime          @default(now())
+
+  @@index([walletId, createdAt])
+  @@index([tripId])
+}

@@ -1,0 +1,41 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+.turbo/
+
+# expo / react native
+.expo/
+.expo-shared/
+web-build/
+ios/
+android/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# prisma generated client
+apps/api/src/generated/
+
+# env
+.env
+.env.*
+!.env.example
+
+# logs & misc
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+coverage/
+.vscode/*
+!.vscode/extensions.json
+.idea/

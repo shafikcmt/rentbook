@@ -1,0 +1,27 @@
+{
+  "name": "rentbook",
+  "private": true,
+  "description": "RentBook: on-demand transport booking platform for Bangladesh (bike, car, pickup, truck)",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,css}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,css}\"",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:generate": "pnpm --filter @rentbook/api prisma:generate",
+    "db:migrate": "pnpm --filter @rentbook/api prisma:migrate",
+    "db:studio": "pnpm --filter @rentbook/api prisma:studio"
+  },
+  "devDependencies": {
+    "prettier": "^3.7.3",
+    "turbo": "^2.11.17",
+    "typescript": "~6.0.3"
+  }
+}

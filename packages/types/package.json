@@ -19,11 +19,13 @@
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "test": "node --import tsx --test test/*.test.ts"
   },
   "devDependencies": {
     "@rentbook/config": "workspace:*",
     "eslint": "^9.39.5",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "tsx": "^4.23.16"
   }
 }

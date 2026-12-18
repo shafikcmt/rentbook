@@ -17,7 +17,8 @@
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @rentbook/api prisma:generate",
     "db:migrate": "pnpm --filter @rentbook/api prisma:migrate",
-    "db:studio": "pnpm --filter @rentbook/api prisma:studio"
+    "db:studio": "pnpm --filter @rentbook/api prisma:studio",
+    "test": "turbo run test"
   },
   "devDependencies": {
     "prettier": "^3.7.3",

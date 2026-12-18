@@ -1,0 +1,102 @@
+import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
+import { type AuthUser, AuthGuard, CurrentUser, PARTNER_ROLES, Roles } from '../common/auth.guard';
+import { PaymentsService } from '../payments/payments.service';
+import { clientContext } from '../tracking/client-context';
+import { WalletService } from '../wallet/wallet.service';
+import { ApplyDto, BidDto, OnlineDto, PayDuesDto, StatusDto, VehicleInputDto } from './partner.dto';
+import { PartnerService } from './partner.service';
+
+@Controller('partner')
+@UseGuards(AuthGuard)
+export class PartnerController {
+  constructor(
+    private readonly partner: PartnerService,
+    private readonly wallet: WalletService,
+    private readonly payments: PaymentsService,
+  ) {}
+
+  /** Any logged-in user can apply to become an owner/driver. */
+  @Post('apply')
+  apply(@CurrentUser() user: AuthUser, @Body() dto: ApplyDto, @Req() req: Request) {
+    return this.partner.apply(user, dto, clientContext(req));
+  }
+
+  @Get('profile')
+  profile(@CurrentUser() user: AuthUser) {
+    return this.partner.profile(user.id);
+  }
+
+  @Post('vehicles')
+  @Roles(...PARTNER_ROLES)
+  addVehicle(@CurrentUser() user: AuthUser, @Body() dto: VehicleInputDto) {
+    return this.partner.addVehicle(user.id, dto);
+  }
+
+  @Post('online')
+  @Roles(...PARTNER_ROLES)
+  online(@CurrentUser() user: AuthUser, @Body() dto: OnlineDto) {
+    return this.partner.setOnline(user, dto.online, dto.lat, dto.lng);
+  }
+
+  @Get('requests')
+  @Roles(...PARTNER_ROLES)
+  requests(@CurrentUser() user: AuthUser) {
+    return this.partner.openRequests(user);
+  }
+
+  @Post('requests/:id/accept')
+  @Roles(...PARTNER_ROLES)
+  accept(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.partner.accept(user, id);
+  }
+
+  @Post('requests/:id/bid')
+  @Roles(...PARTNER_ROLES)
+  bid(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: BidDto) {
+    return this.partner.bid(user, id, dto.amount, dto.message);
+  }
+
+  @Post('requests/:id/withdraw')
+  @Roles(...PARTNER_ROLES)
+  withdraw(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.partner.withdrawBid(user.id, id);
+  }
+
+  @Get('trips')
+  @Roles(...PARTNER_ROLES)
+  trips(@CurrentUser() user: AuthUser) {
+    return this.partner.myTrips(user.id);
+  }
+
+  @Get('trips/:id')
+  @Roles(...PARTNER_ROLES)
+  trip(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.partner.getTrip(user.id, id);
+  }
+
+  @Post('trips/:id/status')
+  @Roles(...PARTNER_ROLES)
+  status(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: StatusDto) {
+    return this.partner.updateStatus(user.id, id, dto);
+  }
+
+  @Post('trips/:id/release')
+  @Roles(...PARTNER_ROLES)
+  release(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.partner.release(user.id, id);
+  }
+
+  @Get('wallet')
+  @Roles(...PARTNER_ROLES)
+  getWallet(@CurrentUser() user: AuthUser) {
+    return this.wallet.get(user.id);
+  }
+
+  /** Start a bKash payment for wallet dues. Returns the URL to open. */
+  @Post('wallet/pay')
+  @Roles(...PARTNER_ROLES)
+  pay(@CurrentUser() user: AuthUser, @Body() dto: PayDuesDto) {
+    return this.payments.startDuesPayment(user.id, dto.amount);
+  }
+}

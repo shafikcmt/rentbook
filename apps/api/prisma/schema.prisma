@@ -125,6 +125,13 @@ model User {
   status        UserStatus @default(PENDING_VERIFICATION)
   nidNumber     String? // national ID, required for owners/drivers
   licenseNumber String? // driving licence, required for drivers
+  nidPhotoUrl     String?
+  licensePhotoUrl String?
+  rejectReason    String? // shown to owners/drivers when the admin rejects their papers
+  referralCode    String? @unique // share code, e.g. "RB4K7Q"
+  referredById    String?
+  referredBy      User?   @relation("Referrals", fields: [referredById], references: [id])
+  referrals       User[]  @relation("Referrals")
   roles         UserRole[]
 
   ownedVehicles  Vehicle[] @relation("VehicleOwner")
@@ -163,6 +170,8 @@ model Vehicle {
   seats              Int?
   capacityKg         Int? // pickups & trucks
   photoUrls          String[]
+  paperUrls          String[] // registration, fitness, tax token, route permit
+  rejectReason       String?
 
   ownerId  String
   owner    User    @relation("VehicleOwner", fields: [ownerId], references: [id])
@@ -242,8 +251,16 @@ model Trip {
   distanceKm    Float?
   scheduledAt   DateTime? // null = now
   note          String? // goods description, helper needed, etc.
+  waitHours     Int? // up-down trips: hours the customer expects the driver to wait
+  waitedMinutes Int     @default(0) // actual waiting entered by the driver at completion
+  fromArea      String? // nearest district of pickup (for route fares and reports)
+  toArea        String?
+  source        String? // ad / landing page attribution, e.g. "fb:truck-dhaka"
 
   estimatedFare Int? // poisha, from the admin fare
+  minBid        Int? // poisha, bidding range shown to bidders (inside Fare.minFare..maxFare)
+  maxBid        Int?
+  discount      Int  @default(0) // poisha, platform-funded (referral first ride)
   finalFare     Int? // poisha, agreed fare (fixed or accepted bid)
   waitingCharge Int  @default(0)
   commission    Int  @default(0)
@@ -255,6 +272,7 @@ model Trip {
   transactions Transaction[]
 
   acceptedAt   DateTime?
+  arrivedAt    DateTime?
   startedAt    DateTime?
   completedAt  DateTime?
   cancelledAt  DateTime?
@@ -322,4 +340,33 @@ model Transaction {
 
   @@index([walletId, createdAt])
   @@index([tripId])
+}
+
+// ---------------------------------------------------------------------------
+// Leads: people from ads who left a number but didn't finish booking.
+// The support team calls them back.
+// ---------------------------------------------------------------------------
+
+model Lead {
+  id            String       @id @default(cuid())
+  phone         String
+  name          String?
+  vehicleType   VehicleType?
+  pickupAddress String?
+  dropAddress   String?
+  source        String?
+  contacted     Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+
+  @@index([contacted, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Settings managed from the admin panel (tracking IDs, support phone, referral discount).
+// ---------------------------------------------------------------------------
+
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

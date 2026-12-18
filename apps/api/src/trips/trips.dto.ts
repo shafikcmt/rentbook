@@ -1,0 +1,67 @@
+import { Type } from 'class-transformer';
+import {
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsLatitude,
+  IsLongitude,
+  IsOptional,
+  IsString,
+  Length,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { TripType, VehicleType } from '@rentbook/types';
+import { ClientContextDto } from '../tracking/client-context';
+
+export class CreateTripDto {
+  @IsIn(Object.values(VehicleType))
+  vehicleType: VehicleType;
+
+  @IsIn(Object.values(TripType))
+  tripType: TripType;
+
+  @IsString() @Length(2, 200) pickupAddress: string;
+  @IsLatitude() pickupLat: number;
+  @IsLongitude() pickupLng: number;
+
+  @IsString() @Length(2, 200) dropAddress: string;
+  @IsLatitude() dropLat: number;
+  @IsLongitude() dropLng: number;
+
+  /** Leave empty for "now" */
+  @IsOptional()
+  @IsDateString()
+  scheduledAt?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(72)
+  waitHours?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
+
+  /** Ad attribution, e.g. "fb:truck-dhaka" or utm_campaign */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  source?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ClientContextDto)
+  tracking?: ClientContextDto;
+}
+
+export class CancelTripDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
+}

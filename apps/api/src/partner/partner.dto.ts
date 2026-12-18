@@ -1,0 +1,93 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsLatitude,
+  IsLongitude,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { VehicleType } from '@rentbook/types';
+
+const UPLOAD_URL = /^\/uploads\/[A-Za-z0-9._-]+$/;
+
+export class VehicleInputDto {
+  @IsIn(Object.values(VehicleType))
+  type: VehicleType;
+
+  @IsString()
+  @Length(4, 40)
+  registrationNumber: string;
+
+  @IsOptional() @IsString() @MaxLength(40) brand?: string;
+  @IsOptional() @IsString() @MaxLength(40) model?: string;
+  @IsOptional() @IsString() @MaxLength(30) color?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(60) seats?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(60000) capacityKg?: number;
+
+  @IsArray()
+  @ArrayMaxSize(6)
+  @Matches(UPLOAD_URL, { each: true })
+  photoUrls: string[];
+
+  @IsArray()
+  @ArrayMaxSize(6)
+  @Matches(UPLOAD_URL, { each: true })
+  paperUrls: string[];
+}
+
+export class ApplyDto {
+  @IsString() @Length(2, 60) name: string;
+
+  /** OWNER = I own the vehicle (and may drive it), DRIVER = I only drive */
+  @IsIn(['OWNER', 'DRIVER'])
+  role: 'OWNER' | 'DRIVER';
+
+  /** Owner drives the vehicle personally */
+  @IsBoolean()
+  drivesSelf: boolean;
+
+  @IsString() @Matches(/^\d{10,17}$/) nidNumber: string;
+
+  @IsOptional() @IsString() @MaxLength(30) licenseNumber?: string;
+
+  @IsString() @Matches(UPLOAD_URL) nidPhotoUrl: string;
+
+  @IsOptional() @IsString() @Matches(UPLOAD_URL) licensePhotoUrl?: string;
+
+  @ValidateNested()
+  @Type(() => VehicleInputDto)
+  vehicle: VehicleInputDto;
+}
+
+export class OnlineDto {
+  @IsBoolean() online: boolean;
+  @IsOptional() @IsLatitude() lat?: number;
+  @IsOptional() @IsLongitude() lng?: number;
+}
+
+export class BidDto {
+  @IsInt() @Min(1) amount: number;
+  @IsOptional() @IsString() @MaxLength(140) message?: string;
+}
+
+export class StatusDto {
+  @IsIn(['DRIVER_ARRIVING', 'IN_PROGRESS', 'WAITING', 'COMPLETED'])
+  status: 'DRIVER_ARRIVING' | 'IN_PROGRESS' | 'WAITING' | 'COMPLETED';
+
+  /** Round trips: total minutes the driver waited (entered on completion) */
+  @IsOptional() @IsInt() @Min(0) @Max(72 * 60) waitedMinutes?: number;
+}
+
+export class PayDuesDto {
+  @IsInt() @Min(1000) @Max(5_000_000) amount: number;
+}

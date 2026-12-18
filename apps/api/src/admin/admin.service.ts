@@ -1,0 +1,364 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ACTIVE_TRIP_STATUSES,
+  OPEN_TRIP_STATUSES,
+  formatTaka,
+  localBdPhone,
+  normalizeBdPhone,
+  type AdminStatsDto,
+  type AdminWalletDto,
+  type LeadDto,
+  type Paged,
+  type TripDto,
+} from '@rentbook/types';
+import type { Prisma, TripStatus, UserStatus, VehicleStatus } from '../generated/prisma/client';
+import { toAdminPartner, toTrip, toVehicle, tripInclude } from '../common/serializers';
+import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { SmsService } from '../sms/sms.service';
+import { WalletService } from '../wallet/wallet.service';
+
+const partnerInclude = {
+  roles: { include: { role: true } },
+  ownedVehicles: { orderBy: { createdAt: 'asc' } },
+  wallet: true,
+} satisfies Prisma.UserInclude;
+
+@Injectable()
+export class AdminService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly wallet: WalletService,
+    private readonly realtime: RealtimeGateway,
+    private readonly sms: SmsService,
+  ) {}
+
+  async stats(): Promise<AdminStatsDto> {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const [
+      activeTrips,
+      openRequests,
+      todayTrips,
+      today,
+      onlineDrivers,
+      pendingPartners,
+      pendingVehicles,
+      dues,
+      blockedWallets,
+      newLeads,
+    ] = await Promise.all([
+      this.prisma.trip.count({ where: { status: { in: ACTIVE_TRIP_STATUSES } } }),
+      this.prisma.trip.count({ where: { status: { in: OPEN_TRIP_STATUSES } } }),
+      this.prisma.trip.count({ where: { createdAt: { gte: startOfDay } } }),
+      this.prisma.trip.aggregate({
+        where: { status: 'COMPLETED', completedAt: { gte: startOfDay } },
+        _count: { _all: true },
+        _sum: { commission: true },
+      }),
+      this.prisma.vehicle.count({ where: { isOnline: true, status: 'ACTIVE' } }),
+      this.prisma.user.count({
+        where: {
+          status: 'PENDING_VERIFICATION',
+          roles: { some: { role: { name: { in: ['OWNER', 'DRIVER'] } } } },
+        },
+      }),
+      this.prisma.vehicle.count({ where: { status: 'PENDING_APPROVAL' } }),
+      this.prisma.wallet.aggregate({ where: { balance: { lt: 0 } }, _sum: { balance: true } }),
+      this.prisma.wallet.count({ where: { isBlocked: true } }),
+      this.prisma.lead.count({ where: { contacted: false } }),
+    ]);
+    return {
+      activeTrips,
+      openRequests,
+      todayTrips,
+      todayCompleted: today._count._all,
+      todayCommission: today._sum.commission ?? 0,
+      onlineDrivers,
+      pendingPartners,
+      pendingVehicles,
+      totalDues: -(dues._sum.balance ?? 0),
+      blockedWallets,
+      newLeads,
+    };
+  }
+
+  /** Owners/drivers. status=PENDING shows people waiting for approval (or with a vehicle waiting). */
+  async partners(filter: { status?: string; q?: string }) {
+    const where: Prisma.UserWhereInput = {
+      roles: { some: { role: { name: { in: ['OWNER', 'DRIVER'] } } } },
+    };
+    if (filter.status === 'PENDING') {
+      where.OR = [
+        { status: 'PENDING_VERIFICATION' },
+        { ownedVehicles: { some: { status: 'PENDING_APPROVAL' } } },
+      ];
+    } else if (filter.status === 'ACTIVE' || filter.status === 'BLOCKED') {
+      where.status = filter.status as UserStatus;
+    }
+    if (filter.q?.trim()) where.AND = [this.searchUser(filter.q)];
+    const users = await this.prisma.user.findMany({
+      where,
+      include: partnerInclude,
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+    });
+    return users.map(toAdminPartner);
+  }
+
+  private searchUser(q: string): Prisma.UserWhereInput {
+    const phone = normalizeBdPhone(q);
+    return phone
+      ? { phone }
+      : {
+          OR: [
+            { name: { contains: q.trim(), mode: 'insensitive' } },
+            { phone: { contains: q.trim() } },
+          ],
+        };
+  }
+
+  /** Approve a partner and their waiting vehicles in one tap. */
+  async approvePartner(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { status: 'ACTIVE', rejectReason: null },
+      }),
+      this.prisma.vehicle.updateMany({
+        where: { ownerId: userId, status: 'PENDING_APPROVAL' },
+        data: { status: 'ACTIVE', rejectReason: null },
+      }),
+    ]);
+    await this.wallet.ensure(userId);
+    void this.sms.send(
+      user.phone,
+      'RentBook: your account is approved. Go online to start getting trips.',
+    );
+    return this.partner(userId);
+  }
+
+  async rejectPartner(userId: string, reason: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { status: 'PENDING_VERIFICATION', rejectReason: reason },
+      }),
+      this.prisma.vehicle.updateMany({
+        where: { ownerId: userId, status: 'PENDING_APPROVAL' },
+        data: { status: 'REJECTED', rejectReason: reason },
+      }),
+    ]);
+    void this.sms.send(user.phone, `RentBook: please fix your papers: ${reason}`);
+    return this.partner(userId);
+  }
+
+  async setUserStatus(userId: string, status: 'ACTIVE' | 'BLOCKED') {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { roles: { include: { role: true } } },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.roles.some((r) => r.role.name === 'SUPER_ADMIN'))
+      throw new BadRequestException('Cannot block a super admin');
+    await this.prisma.user.update({ where: { id: userId }, data: { status } });
+    if (status === 'BLOCKED') {
+      await this.prisma.vehicle.updateMany({
+        where: { OR: [{ ownerId: userId }, { driverId: userId }] },
+        data: { isOnline: false },
+      });
+    }
+    return this.partner(userId);
+  }
+
+  private async partner(userId: string) {
+    return toAdminPartner(
+      await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: partnerInclude }),
+    );
+  }
+
+  async setVehicleStatus(vehicleId: string, status: VehicleStatus, reason?: string) {
+    const vehicle = await this.prisma.vehicle.update({
+      where: { id: vehicleId },
+      data: {
+        status,
+        rejectReason: status === 'REJECTED' ? (reason ?? null) : null,
+        ...(status !== 'ACTIVE' ? { isOnline: false } : {}),
+      },
+    });
+    return toVehicle(vehicle);
+  }
+
+  async trips(filter: { status?: string; q?: string; page?: number }): Promise<Paged<TripDto>> {
+    const where: Prisma.TripWhereInput = {};
+    if (filter.status === 'OPEN') where.status = { in: OPEN_TRIP_STATUSES };
+    else if (filter.status === 'ACTIVE') where.status = { in: ACTIVE_TRIP_STATUSES };
+    else if (filter.status) where.status = filter.status as TripStatus;
+    const q = filter.q?.trim();
+    if (q) {
+      const phone = normalizeBdPhone(q);
+      where.OR = phone
+        ? [{ customer: { phone } }, { driver: { phone } }]
+        : [
+            { code: { contains: q.toUpperCase() } },
+            { pickupAddress: { contains: q, mode: 'insensitive' } },
+            { dropAddress: { contains: q, mode: 'insensitive' } },
+          ];
+    }
+    const page = Math.max(1, filter.page ?? 1);
+    const [items, total] = await Promise.all([
+      this.prisma.trip.findMany({
+        where,
+        include: tripInclude,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * 30,
+        take: 30,
+      }),
+      this.prisma.trip.count({ where }),
+    ]);
+    return { items: items.map((t) => toTrip(t)), total };
+  }
+
+  async cancelTrip(tripId: string, reason?: string) {
+    const trip = await this.prisma.trip.findUnique({ where: { id: tripId } });
+    if (!trip) throw new NotFoundException('Trip not found');
+    if (trip.status === 'COMPLETED' || trip.status === 'CANCELLED')
+      throw new BadRequestException('Trip already closed');
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.bid.updateMany({
+        where: { tripId, status: 'PENDING' },
+        data: { status: 'REJECTED' },
+      });
+      return tx.trip.update({
+        where: { id: tripId },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelReason: reason || 'Cancelled by RentBook support',
+        },
+        include: tripInclude,
+      });
+    });
+    const dto = toTrip(updated);
+    this.realtime.emitTripUpdate(tripId, 'trip:update', dto);
+    this.realtime.emitRequest(updated.vehicleType, 'request:gone', { id: tripId });
+    void this.sms.send(
+      updated.customer.phone,
+      `RentBook: trip ${updated.code} was cancelled. ${reason ?? ''}`.trim(),
+    );
+    return dto;
+  }
+
+  /** Manually give a trip to a specific approved vehicle (e.g. after a phone booking). */
+  async assignTrip(tripId: string, vehicleId: string) {
+    const [trip, vehicle] = await Promise.all([
+      this.prisma.trip.findUnique({ where: { id: tripId } }),
+      this.prisma.vehicle.findUnique({ where: { id: vehicleId } }),
+    ]);
+    if (!trip) throw new NotFoundException('Trip not found');
+    if (!vehicle || vehicle.status !== 'ACTIVE')
+      throw new BadRequestException('Vehicle is not approved');
+    if (vehicle.type !== trip.vehicleType)
+      throw new BadRequestException('Vehicle type does not match');
+    if (!['REQUESTED', 'BIDDING', 'ACCEPTED', 'DRIVER_ARRIVING'].includes(trip.status)) {
+      throw new BadRequestException('Trip can no longer be reassigned');
+    }
+    const driverId = vehicle.driverId ?? vehicle.ownerId;
+    const finalFare = trip.finalFare ?? trip.estimatedFare;
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.bid.updateMany({
+        where: { tripId, status: 'PENDING' },
+        data: { status: 'REJECTED' },
+      });
+      return tx.trip.update({
+        where: { id: tripId },
+        data: { status: 'ACCEPTED', driverId, vehicleId, finalFare, acceptedAt: new Date() },
+        include: tripInclude,
+      });
+    });
+    const dto = toTrip(updated);
+    this.realtime.emitTripUpdate(tripId, 'trip:update', dto);
+    this.realtime.emitRequest(updated.vehicleType, 'request:gone', { id: tripId });
+    if (updated.driver) {
+      void this.sms.send(
+        updated.driver.phone,
+        `RentBook: trip ${updated.code} assigned to you. ${updated.pickupAddress} → ${updated.dropAddress}. Customer ${localBdPhone(updated.customer.phone)}. Fare ${formatTaka(finalFare ?? 0, 'en')}.`,
+      );
+      void this.sms.send(
+        updated.customer.phone,
+        `RentBook ${updated.code}: driver ${updated.driver.name} (${localBdPhone(updated.driver.phone)}), ${vehicle.registrationNumber}.`,
+      );
+    }
+    return dto;
+  }
+
+  /** Approved vehicles of a type, online first: for manual assignment. */
+  async availableVehicles(type: string) {
+    const vehicles = await this.prisma.vehicle.findMany({
+      where: { status: 'ACTIVE', type: type as never },
+      include: {
+        owner: { select: { name: true, phone: true } },
+        driver: { select: { name: true, phone: true } },
+      },
+      orderBy: [{ isOnline: 'desc' }, { updatedAt: 'desc' }],
+      take: 100,
+    });
+    return vehicles.map((v) => ({
+      ...toVehicle(v),
+      person: v.driver ?? v.owner,
+    }));
+  }
+
+  async wallets(filter: { filter?: string; q?: string }): Promise<AdminWalletDto[]> {
+    const where: Prisma.WalletWhereInput = {};
+    if (filter.filter === 'DUE') where.balance = { lt: 0 };
+    if (filter.filter === 'BLOCKED') where.isBlocked = true;
+    if (filter.q?.trim()) where.user = this.searchUser(filter.q);
+    const wallets = await this.prisma.wallet.findMany({
+      where,
+      include: { user: { select: { name: true, phone: true } } },
+      orderBy: [{ balance: 'asc' }],
+      take: 200,
+    });
+    return wallets.map((w) => ({
+      userId: w.userId,
+      name: w.user.name,
+      phone: w.user.phone,
+      balance: w.balance,
+      negativeLimit: w.negativeLimit,
+      isBlocked: w.isBlocked,
+      updatedAt: w.updatedAt.toISOString(),
+    }));
+  }
+
+  async adjustWallet(userId: string, amount: number, note: string) {
+    await this.prisma.$transaction((tx) =>
+      this.wallet.apply(tx, userId, { type: 'ADJUSTMENT', amount, method: 'admin', note }),
+    );
+    return this.wallet.get(userId);
+  }
+
+  async updateWallet(userId: string, data: { isBlocked?: boolean; negativeLimit?: number }) {
+    await this.wallet.ensure(userId);
+    await this.prisma.wallet.update({ where: { userId }, data });
+    return this.wallet.get(userId);
+  }
+
+  async leads(filter: { contacted?: string }): Promise<LeadDto[]> {
+    const leads = await this.prisma.lead.findMany({
+      where: filter.contacted === undefined ? {} : { contacted: filter.contacted === 'true' },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return leads.map((l) => ({ ...l, createdAt: l.createdAt.toISOString() }));
+  }
+
+  async updateLead(id: string, contacted: boolean) {
+    await this.prisma.lead.update({ where: { id }, data: { contacted } });
+    return { ok: true };
+  }
+}

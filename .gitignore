@@ -39,3 +39,6 @@ coverage/
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# User uploads (API local storage)
+apps/api/uploads/

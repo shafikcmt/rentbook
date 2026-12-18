@@ -107,5 +107,5 @@ test('fixed fare is whole taka', () => {
 test('taka formatting', () => {
   assert.equal(formatTaka(120000, 'en'), '৳1,200');
   assert.equal(formatTaka(-5000, 'en'), '-৳50');
-  assert.equal(formatTaka(120000, 'bn'), '৳১,২০০');
+  assert.equal(formatTaka(120000, 'bn'), '১,২০০ টাকা');
 });

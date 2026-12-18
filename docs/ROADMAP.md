@@ -3,14 +3,16 @@
 Goal: launch a simple, friendly booking service fast, test demand with Facebook ads, then grow feature by feature.
 Every phase follows the design rules in [CLAUDE.md](../CLAUDE.md): easy, modern, Bangla first, nothing complicated.
 
-## Phase 0: Foundation ✅ (this PR)
+## Phase 0: Foundation ✅
 
 - Turborepo monorepo with API, website, admin panel, partner panel, customer app and driver app
 - Shared packages: design system (`ui`), business rules (`types`), translations (`i18n`), configs
 - Prisma schema: users & roles, vehicles, fares, trips, bids, wallets, transactions (PostGIS ready)
 - Default fare seed, Docker for Postgres/Redis, GitHub Actions CI
 
-## Phase 1: MVP for Facebook-ad testing (target: 3–4 weeks)
+## Phase 1: MVP for Facebook-ad testing ✅
+
+Built: everything below, plus GTM / GA4 / Google Ads / Clarity / TikTok tags and SEO verification set from Admin → Settings. Deploy steps and the credentials list are in [DEPLOY.md](DEPLOY.md). SMS, bKash and maps run in built-in test mode until their keys are added.
 
 The smallest product a real customer and a real driver can use end to end. Launch the **website first** (ads land there), mobile apps follow as soon as the web flow works.
 
@@ -52,7 +54,7 @@ The smallest product a real customer and a real driver can use end to end. Launc
 - Trips, bids, vehicles, wallet, transactions modules + DTO validation
 - Socket.io events for trip status and new bids
 - Google Maps / Barikoi address autocomplete + distance
-- Deploy: API + DB on a VPS or managed Postgres, web apps on Vercel, Sentry for errors
+- Deploy: API + DB on a VPS or managed Postgres, web apps on Vercel ([DEPLOY.md](DEPLOY.md)). Sentry moves to Phase 2.
 
 **Done when:** a customer from a Facebook ad can book, a verified driver can accept or bid, the trip completes with cash, the commission hits the driver wallet, and the admin sees it all.
 

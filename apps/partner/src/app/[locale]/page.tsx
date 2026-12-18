@@ -1,111 +1,178 @@
-import { formatTaka, isWalletOverLimit } from '@rentbook/types';
-import { Badge, Button, Card, CardHeader, CardTitle, StatCard } from '@rentbook/ui';
-import { Banknote, Car, Gavel, LayoutDashboard, MapPin, Route, Star, Wallet } from 'lucide-react';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { AppShell } from '@/components/app-shell';
+'use client';
 
-// Sample data (poisha) until the API is wired up.
-const wallet = { balance: -42000, negativeLimit: 100000 };
-const openRequests = [
-  {
-    id: 'RB-7K3Q',
-    from: 'Dhaka, Mohakhali',
-    to: 'Chattogram, GEC',
-    vehicle: 'CAR',
-    min: 600000,
-    max: 900000,
-  },
-  {
-    id: 'RB-9P2L',
-    from: 'Gazipur, Tongi',
-    to: 'Sylhet, Zindabazar',
-    vehicle: 'PICKUP',
-    min: 1100000,
-    max: 1600000,
-  },
-] as const;
+import { ACTIVE_TRIP_STATUSES, type TripDto } from '@rentbook/types';
+import { Alert, Button, Card, EmptyState, LoadingBlock, StatCard } from '@rentbook/ui';
+import { api, money, number, useAction, useApi, useErrorText } from '@rentbook/ui/client';
+import { Banknote, Inbox, Power, Route, Wallet } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useCallback, useEffect, useState } from 'react';
+import { useProfile } from '@/components/partner-context';
+import { PartnerShell } from '@/components/partner-shell';
+import { RequestCard } from '@/components/request-card';
+import { TripActions } from '@/components/trip-actions';
+import { Link } from '@/i18n/navigation';
 
-export default async function PartnerDashboard({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
-  const { locale } = await params;
-  setRequestLocale(locale);
-  const t = await getTranslations();
-  const lang = locale === 'en' ? 'en' : 'bn';
-  const overLimit = isWalletOverLimit(wallet.balance, wallet.negativeLimit);
+function position(): Promise<{ lat: number; lng: number } | null> {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 },
+    );
+  });
+}
 
-  const nav = [
-    { label: t('admin.dashboard'), href: '#', icon: LayoutDashboard, active: true },
-    { label: t('partner.bids'), href: '#bids', icon: Gavel },
-    { label: t('partner.trips'), href: '#trips', icon: Route },
-    { label: t('partner.wallet'), href: '#wallet', icon: Wallet },
-    { label: t('partner.vehicles'), href: '#vehicles', icon: Car },
-  ];
+function Dashboard() {
+  const t = useTranslations();
+  const locale = useLocale();
+  const errorText = useErrorText();
+  const profile = useProfile();
+  const p = profile.data!;
+  const toggle = useAction();
+  const online = p.vehicles.some((v) => v.isOnline && v.status === 'ACTIVE');
+  const blocked = !!p.wallet?.isBlocked;
+
+  const trips = useApi<TripDto[]>('/partner/trips', { interval: 15_000 });
+  const requests = useApi<TripDto[]>(online && !blocked ? '/partner/requests' : null, {
+    interval: 8000,
+  });
+  const [justAccepted, setJustAccepted] = useState<TripDto | null>(null);
+  const active = trips.data?.find((x) => ACTIVE_TRIP_STATUSES.includes(x.status)) ?? null;
+  const current =
+    justAccepted && (!active || active.id === justAccepted.id) ? justAccepted : active;
+
+  const sendLocation = useCallback(async (isOnline: boolean) => {
+    const pos = await position();
+    await api('/partner/online', { body: { online: isOnline, ...(pos ?? {}) } });
+  }, []);
+
+  // While online, refresh location every 2 minutes so nearby matching stays right.
+  useEffect(() => {
+    if (!online) return;
+    const id = window.setInterval(() => void sendLocation(true).catch(() => undefined), 120_000);
+    return () => window.clearInterval(id);
+  }, [online, sendLocation]);
+
+  const goOnline = async (next: boolean) => {
+    const ok = await toggle.run(async () => {
+      await sendLocation(next);
+      return true;
+    });
+    if (ok) await profile.reload();
+  };
 
   return (
-    <AppShell title={t('partner.title')} nav={nav}>
-      <Card id="wallet" className="overflow-hidden">
-        <div className="flex flex-col gap-4 bg-gradient-to-br from-primary to-emerald-700 p-6 text-primary-foreground sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="text-sm opacity-80">{t('partner.walletBalance')}</div>
-            <div className="mt-1 text-3xl font-bold tabular-nums">
-              {formatTaka(wallet.balance, lang)}
-            </div>
-            <div className="mt-1 text-xs opacity-80">
-              {t('partner.dueLimit')}: {formatTaka(-wallet.negativeLimit, lang)}
-            </div>
-          </div>
-          <Button className="bg-white text-primary hover:bg-white/90">
-            {t('partner.payDues')}
-          </Button>
-        </div>
-        {overLimit ? (
-          <div className="bg-destructive/10 px-6 py-3 text-sm text-destructive">
-            {t('partner.blockedWarning')}
-          </div>
-        ) : null}
-      </Card>
+    <div className="flex flex-col gap-5">
+      {blocked ? (
+        <Alert
+          variant="danger"
+          title={t('partner.blockedWarning')}
+          action={
+            <Button asChild>
+              <Link href="/wallet">{t('partner.payDues')}</Link>
+            </Button>
+          }
+        />
+      ) : null}
 
-      <div className="mt-6 grid grid-cols-3 gap-4">
-        <StatCard label={t('partner.todayTrips')} value="0" icon={<Route className="size-4" />} />
+      <Card
+        className={`flex items-center justify-between gap-4 p-5 ${online ? 'bg-gradient-to-br from-primary to-emerald-700 text-primary-foreground' : ''}`}
+      >
+        <div>
+          <div className="flex items-center gap-2 text-lg font-bold">
+            <span
+              className={`size-2.5 rounded-full ${online ? 'animate-pulse bg-white' : 'bg-muted-foreground'}`}
+            />
+            {online ? t('partner.online') : t('partner.offline')}
+          </div>
+          {!online ? (
+            <p className="mt-1 text-sm text-muted-foreground">{t('partner.offlineHint')}</p>
+          ) : null}
+        </div>
+        <Button
+          size="lg"
+          variant={online ? 'secondary' : 'default'}
+          disabled={toggle.busy || (blocked && !online)}
+          onClick={() => void goOnline(!online)}
+          className="h-14 min-w-36"
+        >
+          <Power />
+          {online ? t('partner.goOffline') : t('partner.goOnline')}
+        </Button>
+      </Card>
+      {toggle.error ? <Alert variant="danger">{errorText(toggle.error)}</Alert> : null}
+
+      <div className="grid grid-cols-3 gap-3">
+        <StatCard
+          label={t('partner.todayTrips')}
+          value={number(p.today.trips, locale)}
+          icon={<Route className="size-4" />}
+        />
         <StatCard
           label={t('partner.todayEarnings')}
-          value={formatTaka(0, lang)}
+          value={money(p.today.earnings, locale)}
           icon={<Banknote className="size-4" />}
         />
-        <StatCard label={t('partner.rating')} value="5.0" icon={<Star className="size-4" />} />
+        <Link href="/wallet">
+          <StatCard
+            label={t('partner.walletBalance')}
+            value={money(p.wallet?.balance ?? 0, locale)}
+            icon={<Wallet className="size-4" />}
+            className={(p.wallet?.balance ?? 0) < 0 ? 'text-red-700' : ''}
+          />
+        </Link>
       </div>
 
-      <Card id="bids" className="mt-8">
-        <CardHeader>
-          <CardTitle>{t('partner.openRequests')}</CardTitle>
-        </CardHeader>
-        <ul className="divide-y divide-border">
-          {openRequests.map((req) => (
-            <li
-              key={req.id}
-              className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <Badge>{t(`vehicles.${req.vehicle}`)}</Badge>
-                  <span className="text-xs text-muted-foreground">{req.id}</span>
-                </div>
-                <div className="mt-2 flex items-center gap-1.5 text-sm font-medium">
-                  <MapPin className="size-4 text-primary" />
-                  {req.from} → {req.to}
-                </div>
-                <div className="mt-1 text-xs text-muted-foreground">
-                  {t('partner.bidRange')}: {formatTaka(req.min, lang)} – {formatTaka(req.max, lang)}
-                </div>
-              </div>
-              <Button size="sm">{t('partner.placeBid')}</Button>
-            </li>
-          ))}
-        </ul>
-      </Card>
-    </AppShell>
+      {current ? (
+        <section>
+          <h2 className="mb-2 font-semibold">{t('partner.activeTrip')}</h2>
+          <TripActions
+            trip={current}
+            onChange={(trip) => {
+              setJustAccepted(trip);
+              void trips.reload();
+              void profile.reload();
+            }}
+          />
+        </section>
+      ) : null}
+
+      {online && !blocked ? (
+        <section>
+          <h2 className="mb-2 font-semibold">{t('partner.openRequests')}</h2>
+          {requests.loading ? (
+            <LoadingBlock />
+          ) : requests.error ? (
+            <Alert variant="danger">{errorText(requests.error)}</Alert>
+          ) : requests.data?.length ? (
+            <div className="flex flex-col gap-3">
+              {requests.data.map((trip) => (
+                <RequestCard
+                  key={trip.id}
+                  trip={trip}
+                  onAccepted={(accepted) => {
+                    setJustAccepted(accepted);
+                    void trips.reload();
+                    void requests.reload();
+                  }}
+                  onChanged={() => void requests.reload()}
+                />
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon={<Inbox className="size-5" />} title={t('partner.noRequests')} />
+          )}
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+export default function PartnerHome() {
+  return (
+    <PartnerShell>
+      <Dashboard />
+    </PartnerShell>
   );
 }

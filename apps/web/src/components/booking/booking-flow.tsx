@@ -1,0 +1,460 @@
+'use client';
+
+import {
+  VehicleType,
+  type MeDto,
+  type QuoteDto,
+  type TripDto,
+  type TripType,
+} from '@rentbook/types';
+import { Alert, Button, cn, Segmented, Textarea } from '@rentbook/ui';
+import {
+  api,
+  LoginForm,
+  money,
+  number,
+  useAction,
+  useAuth,
+  useErrorText,
+} from '@rentbook/ui/client';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Banknote,
+  CalendarClock,
+  Gavel,
+  Gift,
+  MapPin,
+  Navigation,
+  Timer,
+} from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { useRouter } from '@/i18n/navigation';
+import { attribution, clientContext, newEventId, savedReferral, track } from '@/lib/tracking';
+import { vehicleIcons } from '../vehicle-icons';
+import { PlaceInput, type PickedPlace } from './place-input';
+
+const WAIT_OPTIONS = [0, 1, 2, 3, 4, 6, 8, 12];
+
+function localDateTimeValue(date: Date) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * The whole booking in one card: route → fare → verify phone → booked.
+ * Used on the home page and every landing page (ads land here).
+ */
+export function BookingFlow({
+  defaultVehicle = 'CAR',
+  defaultPickup,
+  source,
+  className,
+}: {
+  defaultVehicle?: VehicleType;
+  defaultPickup?: PickedPlace;
+  source?: string;
+  className?: string;
+}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const router = useRouter();
+  const errorText = useErrorText();
+  const { me } = useAuth();
+
+  const [vehicle, setVehicle] = useState<VehicleType>(defaultVehicle);
+  const [tripType, setTripType] = useState<TripType>('ONE_WAY');
+  const [pickup, setPickup] = useState<PickedPlace | null>(defaultPickup ?? null);
+  const [drop, setDrop] = useState<PickedPlace | null>(null);
+  const [when, setWhen] = useState<'now' | 'later'>('now');
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [waitHours, setWaitHours] = useState(2);
+  const [note, setNote] = useState('');
+  const [quoted, setQuoted] = useState<{ key: string; quote: QuoteDto } | null>(null);
+  const [showErrors, setShowErrors] = useState(false);
+  const quoteAction = useAction();
+  const bookAction = useAction();
+
+  // Any change to the route invalidates the shown fare.
+  const routeKey = [
+    vehicle,
+    tripType,
+    pickup?.lat,
+    pickup?.lng,
+    drop?.lat,
+    drop?.lng,
+    waitHours,
+  ].join('|');
+  const quote = quoted?.key === routeKey ? quoted.quote : null;
+  const setQuote = (q: QuoteDto | null) => setQuoted(q ? { key: routeKey, quote: q } : null);
+
+  const getQuote = async () => {
+    if (!pickup || !drop || (when === 'later' && !scheduledAt)) {
+      setShowErrors(true);
+      return;
+    }
+    const params = new URLSearchParams({
+      vehicleType: vehicle,
+      tripType,
+      pickupLat: String(pickup.lat),
+      pickupLng: String(pickup.lng),
+      dropLat: String(drop.lat),
+      dropLng: String(drop.lng),
+      waitHours: String(tripType === 'ROUND_TRIP' ? waitHours : 0),
+    });
+    const q = await quoteAction.run(() => api<QuoteDto>(`/fares/quote?${params}`, { auth: false }));
+    if (q) {
+      setQuote(q);
+      track('begin_checkout', {
+        value: q.fare,
+        vehicle_type: vehicle,
+        content_name: q.pricingMode,
+      });
+    }
+  };
+
+  const book = async () => {
+    if (!pickup || !drop || !quote) return;
+    const eventId = newEventId('lead');
+    const trip = await bookAction.run(() =>
+      api<TripDto>('/trips', {
+        body: {
+          vehicleType: vehicle,
+          tripType,
+          pickupAddress: pickup.address,
+          pickupLat: pickup.lat,
+          pickupLng: pickup.lng,
+          dropAddress: drop.address,
+          dropLat: drop.lat,
+          dropLng: drop.lng,
+          scheduledAt:
+            when === 'later' && scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
+          waitHours: tripType === 'ROUND_TRIP' ? waitHours : undefined,
+          note: note.trim() || undefined,
+          source: source ?? attribution(),
+          tracking: clientContext(eventId),
+        },
+      }),
+    );
+    if (trip) {
+      track(
+        'generate_lead',
+        { value: trip.estimatedFare ?? 0, vehicle_type: vehicle, content_name: trip.pricingMode },
+        eventId,
+      );
+      router.push(`/trips/${trip.id}`);
+    }
+  };
+
+  const onLoggedIn = (_me: MeDto, isNew: boolean) => {
+    if (isNew) track('sign_up', { method: 'otp' });
+    void book();
+  };
+
+  const captureLead = (phone: string, name: string) => {
+    track('contact', { content_name: 'otp', vehicle_type: vehicle });
+    void api('/leads', {
+      auth: false,
+      body: {
+        phone,
+        name: name || undefined,
+        vehicleType: vehicle,
+        pickupAddress: pickup?.address,
+        dropAddress: drop?.address,
+        source: source ?? attribution(),
+        tracking: clientContext(),
+      },
+    }).catch(() => undefined);
+  };
+
+  const discount = me?.firstRideDiscount ?? 0;
+  const total = quote ? quote.fare + quote.waitingEstimate : 0;
+
+  return (
+    <div
+      id="book"
+      className={cn(
+        'w-full scroll-mt-20 rounded-3xl border border-border bg-card p-4 shadow-xl shadow-primary/5 sm:p-6',
+        className,
+      )}
+    >
+      {!quote ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void getQuote();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <div
+            className="grid grid-cols-5 gap-1.5 sm:gap-2"
+            role="radiogroup"
+            aria-label={t('booking.vehicle')}
+          >
+            {Object.values(VehicleType).map((type) => {
+              const Icon = vehicleIcons[type];
+              const active = vehicle === type;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setVehicle(type)}
+                  className={cn(
+                    'flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2.5 text-[11px] font-medium transition sm:text-xs',
+                    active
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border text-muted-foreground hover:bg-muted',
+                  )}
+                >
+                  <Icon className="size-5" />
+                  {t(`vehicles.${type}`)}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <PlaceInput
+              label={t('booking.pickup')}
+              icon={<MapPin className="size-4 shrink-0 text-primary" />}
+              placeholder={t('booking.pickupPlaceholder')}
+              value={pickup}
+              onChange={setPickup}
+              allowMyLocation
+              invalid={showErrors && !pickup}
+            />
+            <PlaceInput
+              label={t('booking.drop')}
+              icon={<Navigation className="size-4 shrink-0 text-accent-foreground" />}
+              placeholder={t('booking.dropPlaceholder')}
+              value={drop}
+              onChange={setDrop}
+              invalid={showErrors && !drop}
+            />
+            {showErrors && (!pickup || !drop) ? (
+              <p className="text-xs text-destructive">{t('booking.pickFromList')}</p>
+            ) : null}
+          </div>
+
+          <Segmented
+            value={tripType}
+            onChange={setTripType}
+            options={[
+              { value: 'ONE_WAY', label: t('booking.oneWay') },
+              { value: 'ROUND_TRIP', label: t('booking.roundTrip') },
+            ]}
+          />
+
+          {tripType === 'ROUND_TRIP' ? (
+            <div className="rounded-2xl bg-muted/60 p-3">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <Timer className="size-4 text-primary" />
+                {t('booking.waitHours')}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {WAIT_OPTIONS.map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    onClick={() => setWaitHours(h)}
+                    className={cn(
+                      'h-10 min-w-12 rounded-xl border px-3 text-sm font-medium',
+                      waitHours === h
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-card',
+                    )}
+                  >
+                    {number(h, locale)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-2">
+            <Segmented
+              value={when}
+              onChange={setWhen}
+              options={[
+                { value: 'now', label: t('common.now') },
+                { value: 'later', label: t('common.later') },
+              ]}
+            />
+            {when === 'later' ? (
+              <label className="flex items-center gap-3 rounded-2xl bg-muted px-4 py-2.5">
+                <CalendarClock className="size-4 text-primary" />
+                <span className="flex flex-1 flex-col">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    {t('booking.pickTime')}
+                  </span>
+                  <input
+                    type="datetime-local"
+                    value={scheduledAt}
+                    min={localDateTimeValue(new Date())}
+                    onChange={(e) => setScheduledAt(e.target.value)}
+                    className="field-input"
+                    required
+                  />
+                </span>
+              </label>
+            ) : null}
+          </div>
+
+          <details className="group text-sm">
+            <summary className="cursor-pointer list-none font-medium text-muted-foreground">
+              + {t('booking.note')} <span className="font-normal">({t('common.optional')})</span>
+            </summary>
+            <Textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={300}
+              placeholder={t('booking.notePlaceholder')}
+              className="mt-2"
+            />
+          </details>
+
+          {quoteAction.error ? (
+            <Alert variant="danger">{errorText(quoteAction.error)}</Alert>
+          ) : null}
+
+          <Button type="submit" size="lg" className="w-full" disabled={quoteAction.busy}>
+            {quoteAction.busy ? t('booking.calculating') : t('booking.seeFare')}
+            <ArrowRight />
+          </Button>
+        </form>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <button
+            type="button"
+            onClick={() => setQuote(null)}
+            className="inline-flex min-h-9 items-center gap-1.5 self-start text-sm font-medium text-muted-foreground"
+          >
+            <ArrowLeft className="size-4" />
+            {t('booking.edit')}
+          </button>
+
+          <div className="rounded-2xl bg-muted/60 p-4 text-sm">
+            <div className="flex gap-2">
+              <MapPin className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>{pickup?.address}</span>
+            </div>
+            <div className="ml-2 h-3 border-l-2 border-dotted border-border" />
+            <div className="flex gap-2">
+              <Navigation className="mt-0.5 size-4 shrink-0" />
+              <span>{drop?.address}</span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span>{t(`vehicles.${vehicle}`)}</span>
+              <span>·</span>
+              <span>
+                {tripType === 'ROUND_TRIP'
+                  ? t('booking.roundTripDistance', { km: number(quote.distanceKm, locale) })
+                  : t('booking.estimatedDistance', { km: number(quote.distanceKm, locale) })}
+              </span>
+            </div>
+          </div>
+
+          {quote.pricingMode === 'FIXED' ? (
+            <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
+              <div className="text-sm font-medium text-primary">{t('booking.fixedFare')}</div>
+              <div className="mt-1 text-3xl font-bold tracking-tight">
+                {money(quote.fare, locale)}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-amber-900">
+                <Gavel className="size-4" />
+                {t('booking.biddingTitle')}
+              </div>
+              <div className="mt-1 text-2xl font-bold tracking-tight">
+                {money(quote.range.min, locale)} – {money(quote.range.max, locale)}
+              </div>
+              <p className="mt-1 text-sm text-amber-900/80">
+                {t('booking.biddingBody', {
+                  min: money(quote.range.min, locale),
+                  max: money(quote.range.max, locale),
+                })}
+              </p>
+            </div>
+          )}
+
+          {tripType === 'ROUND_TRIP' ? (
+            <div className="flex items-start justify-between gap-3 text-sm">
+              <div>
+                <div className="font-medium">{t('booking.waitingEstimate')}</div>
+                <div className="text-xs text-muted-foreground">
+                  {t('booking.waitHint', {
+                    free: number(quote.freeWaitMinutes, locale),
+                    rate: money(quote.waitingPerHour, locale),
+                  })}
+                </div>
+              </div>
+              <div className="font-semibold tabular-nums">
+                {money(quote.waitingEstimate, locale)}
+              </div>
+            </div>
+          ) : null}
+
+          {discount > 0 ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800">
+              <span className="flex items-center gap-2">
+                <Gift className="size-4" />
+                {t('booking.discount')}
+              </span>
+              <span className="font-semibold">−{money(Math.min(discount, total), locale)}</span>
+            </div>
+          ) : null}
+
+          {quote.pricingMode === 'FIXED' ? (
+            <div className="flex items-center justify-between border-t border-border pt-3">
+              <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Banknote className="size-4" />
+                {t('booking.payCash')}
+              </span>
+              <span className="text-lg font-bold">
+                {t('booking.youPay')} {money(Math.max(0, total - discount), locale)}
+              </span>
+            </div>
+          ) : null}
+
+          {bookAction.error ? <Alert variant="danger">{errorText(bookAction.error)}</Alert> : null}
+
+          {me ? (
+            <Button
+              size="lg"
+              className="w-full"
+              disabled={bookAction.busy}
+              onClick={() => void book()}
+            >
+              {bookAction.busy
+                ? t('booking.booking')
+                : quote.pricingMode === 'BIDDING'
+                  ? t('booking.requestBids')
+                  : t('booking.confirmBooking')}
+              <ArrowRight />
+            </Button>
+          ) : (
+            <div className="rounded-2xl border border-border p-4">
+              <LoginForm
+                askName
+                referralCode={savedReferral()}
+                onPhoneReady={captureLead}
+                onDone={onLoggedIn}
+                submitLabel={
+                  quote.pricingMode === 'BIDDING'
+                    ? t('booking.requestBids')
+                    : t('booking.confirmBooking')
+                }
+                header={<div className="font-semibold">{t('booking.loginToBook')}</div>}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

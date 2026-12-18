@@ -54,12 +54,15 @@ export function isWalletOverLimit(balance: number, negativeLimit: number): boole
   return balance < -Math.abs(negativeLimit);
 }
 
+/**
+ * "১,২০০ টাকা" (bn) or "৳1,200" (en).
+ * Bangla uses the word টাকা: in Bangla fonts the ৳ sign looks too much like ৬ next to Bangla digits.
+ */
 export function formatTaka(poisha: number, locale: 'bn' | 'en' = 'bn'): string {
-  return new Intl.NumberFormat(locale === 'bn' ? 'bn-BD' : 'en-BD', {
-    style: 'currency',
-    currency: 'BDT',
-    currencyDisplay: 'narrowSymbol',
+  const sign = poisha < 0 ? '-' : '';
+  const amount = new Intl.NumberFormat(locale === 'bn' ? 'bn-BD' : 'en-BD', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
-  }).format(poisha / 100);
+  }).format(Math.abs(poisha) / 100);
+  return locale === 'bn' ? `${sign}${amount} টাকা` : `${sign}৳${amount}`;
 }

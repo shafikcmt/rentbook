@@ -28,20 +28,23 @@ pnpm --filter @rentbook/api prisma:seed      # roles, default fares, super admin
 pnpm dev                                     # start everything
 ```
 
-| App           | URL                                                                           |
-| ------------- | ----------------------------------------------------------------------------- |
-| Website       | http://localhost:3000                                                         |
-| Admin panel   | http://localhost:3001                                                         |
-| Partner panel | http://localhost:3002                                                         |
-| API           | http://localhost:4000/health                                                  |
-| Mobile apps   | `pnpm --filter @rentbook/customer-app dev` then scan the QR code with Expo Go |
+| App           | URL                          |
+| ------------- | ---------------------------- |
+| Website       | http://localhost:3000        |
+| Admin panel   | http://localhost:3001        |
+| Partner panel | http://localhost:3002        |
+| API           | http://localhost:4000/health |
+
+Dev login: the seed creates a super admin with phone `01700000000`. With `SMS_PROVIDER=console` the OTP is shown on screen. Run `pnpm --filter @rentbook/api smoke` for an end-to-end API check.
+| Mobile apps | `pnpm --filter @rentbook/customer-app dev` then scan the QR code with Expo Go |
 
 ## Project layout
 
 ```
 apps/      api · web · admin · partner · customer-app · driver-app
 packages/  config · types · i18n · ui
-docs/      ROADMAP.md
+docs/      ROADMAP.md · DEPLOY.md
+deploy/    production Docker Compose + Caddy
 ```
 
-See [CLAUDE.md](CLAUDE.md) for architecture, business rules and coding conventions, and [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan.
+See [CLAUDE.md](CLAUDE.md) for architecture, business rules and coding conventions, [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan, and [docs/DEPLOY.md](docs/DEPLOY.md) to go live.

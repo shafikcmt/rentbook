@@ -1,0 +1,10 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/src/generated
+apps/api/uploads
+.env
+.env.*
+!.env.example
+.git

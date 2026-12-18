@@ -55,7 +55,8 @@ export function calculateFixedFare(
 ): number {
   // Up-down trips cover the road twice.
   const km = tripType === 'ROUND_TRIP' ? distanceKm * 2 : distanceKm;
-  const raw = rule.baseFare + Math.round(rule.perKm * km);
+  // Round to whole taka: nobody pays poisha in cash.
+  const raw = Math.round((rule.baseFare + rule.perKm * km) / 100) * 100;
   return Math.max(raw, rule.minFare);
 }
 

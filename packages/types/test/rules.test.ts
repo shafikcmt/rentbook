@@ -7,6 +7,7 @@ import {
   canDriverMoveTo,
   decidePricingMode,
   estimateRoadKm,
+  formatTaka,
   isBidWithinRange,
   isWalletOverLimit,
   nearestDistrict,
@@ -97,4 +98,14 @@ test('phone normalisation', () => {
   assert.equal(normalizeBdPhone('8801712345678'), '+8801712345678');
   assert.equal(normalizeBdPhone('1712345678'), '+8801712345678');
   assert.equal(normalizeBdPhone('01212345678'), null);
+});
+
+test('fixed fare is whole taka', () => {
+  assert.equal(calculateFixedFare(car, 12.37) % 100, 0);
+});
+
+test('taka formatting', () => {
+  assert.equal(formatTaka(120000, 'en'), '৳1,200');
+  assert.equal(formatTaka(-5000, 'en'), '-৳50');
+  assert.equal(formatTaka(120000, 'bn'), '৳১,২০০');
 });

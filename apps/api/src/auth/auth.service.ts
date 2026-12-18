@@ -181,7 +181,11 @@ export class AuthService {
       where: { id: userId },
       include: { roles: { include: { role: true } } },
     });
-    return toMe(user, await this.firstRideDiscount(userId));
+    return toMe(
+      user,
+      await this.firstRideDiscount(userId),
+      await this.settings.getInt('referral_discount'),
+    );
   }
 
   async updateMe(userId: string, data: { name?: string; locale?: string }) {

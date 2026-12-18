@@ -54,12 +54,12 @@ export function isWalletOverLimit(balance: number, negativeLimit: number): boole
   return balance < -Math.abs(negativeLimit);
 }
 
+/** "৳১,২০০" (bn) or "৳1,200" (en). The taka sign goes first, as on Bangladeshi price tags. */
 export function formatTaka(poisha: number, locale: 'bn' | 'en' = 'bn'): string {
-  return new Intl.NumberFormat(locale === 'bn' ? 'bn-BD' : 'en-BD', {
-    style: 'currency',
-    currency: 'BDT',
-    currencyDisplay: 'narrowSymbol',
+  const sign = poisha < 0 ? '-' : '';
+  const amount = new Intl.NumberFormat(locale === 'bn' ? 'bn-BD' : 'en-BD', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
-  }).format(poisha / 100);
+  }).format(Math.abs(poisha) / 100);
+  return `${sign}৳${amount}`;
 }

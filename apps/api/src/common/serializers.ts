@@ -164,7 +164,7 @@ export function rolesOf(u: UserWithRoles): UserRole[] {
   return u.roles.map((r) => r.role.name);
 }
 
-export function toMe(u: UserWithRoles, firstRideDiscount: number): MeDto {
+export function toMe(u: UserWithRoles, firstRideDiscount: number, referralDiscount: number): MeDto {
   return {
     id: u.id,
     phone: u.phone,
@@ -174,6 +174,7 @@ export function toMe(u: UserWithRoles, firstRideDiscount: number): MeDto {
     roles: rolesOf(u),
     referralCode: u.referralCode,
     firstRideDiscount,
+    referralDiscount,
   };
 }
 

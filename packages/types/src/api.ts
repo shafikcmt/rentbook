@@ -30,8 +30,10 @@ export interface MeDto {
   status: UserStatus;
   roles: UserRole[];
   referralCode: string | null;
-  /** True until the customer finishes a first trip; used to show the referral discount */
+  /** Discount on the next booking for invited customers who have not used it yet (poisha) */
   firstRideDiscount: number;
+  /** What a friend gets off their first ride with this user's code (poisha) */
+  referralDiscount: number;
 }
 
 export interface OtpRequestResult {

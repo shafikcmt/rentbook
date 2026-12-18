@@ -54,6 +54,7 @@ NEXT_PUBLIC_PARTNER_URL=https://partner.rentbook.com.bd
 | `POSTGRES_PASSWORD`                                                                       | A long random password                                                         |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`                                                 | Two different long random strings (`openssl rand -hex 32`)                     |
 | `API_PUBLIC_URL`                                                                          | `https://api.rentbook.com.bd`                                                  |
+| `WEB_URL`                                                                                 | `https://rentbook.com.bd`                                                      |
 | `PARTNER_URL`                                                                             | `https://partner.rentbook.com.bd`                                              |
 | `CORS_ORIGINS`                                                                            | The three website URLs, comma separated                                        |
 | `SUPER_ADMIN_PHONE`                                                                       | Your phone number (used by the seed)                                           |
@@ -61,6 +62,7 @@ NEXT_PUBLIC_PARTNER_URL=https://partner.rentbook.com.bd
 | `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_BASE_URL` | From the bKash merchant (tokenized checkout) account; live base URL from bKash |
 | `BARIKOI_API_KEY` (optional)                                                              | Address autocomplete for Bangladesh                                            |
 | `GOOGLE_MAPS_API_KEY` (optional)                                                          | Exact road distance (Distance Matrix API)                                      |
+| `EXPO_ACCESS_TOKEN` (optional)                                                            | Expo push access token (expo.dev → Access tokens) if push security is enabled  |
 
 > ⚠️ Never go live with `SMS_PROVIDER=console`: it shows the OTP on screen and is for testing only.
 
@@ -89,3 +91,12 @@ Tracking scripts load only on the public website, never in the admin or partner 
 - [ ] bKash live credentials, test one due payment from the partner panel
 - [ ] Pixel/GTM IDs in Admin → Settings, test with Meta "Test events" and GTM preview
 - [ ] Database + uploads backup cron
+
+## 6. Mobile apps (Expo EAS)
+
+1. Create a free Expo account, then in each app folder run `npx eas-cli init` once. It writes the project ID; put it in `app.json` → `extra.eas.projectId` (push notifications need it).
+2. Set the app env in `eas.json` or the Expo dashboard: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_PARTNER_URL` (production URLs).
+3. Android push: upload the FCM V1 service-account key in Expo → Credentials (one-time).
+4. Build: `npx eas-cli build -p android --profile production` (AAB for Play Store) or `--profile preview` for an APK to share for testing.
+5. Publish on Google Play (developer account, one-time USD 25). The customer app is `bd.rentbook.app`, the driver app `bd.rentbook.partner` (change in `app.json` before the first build if you want other IDs).
+6. Map tiles: the free OpenStreetMap tiles are fine for testing. For production traffic set `NEXT_PUBLIC_MAP_TILE_URL` (web) to a tile provider such as Barikoi, MapTiler or Stadia.

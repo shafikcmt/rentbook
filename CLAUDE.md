@@ -55,6 +55,7 @@ rentbook/
 │   ├── config/         Shared tsconfig bases + ESLint flat configs
 │   ├── types/          Shared enums + pure business rules (fare, bid range, wallet limit)
 │   ├── i18n/           bn/en messages shared by web and mobile
+│   ├── mobile/         Shared Expo code: API client, auth, i18n hook, UI kit, map, push, support
 │   └── ui/             Shared React components (shadcn/ui style) + Tailwind design tokens
 ├── docs/ROADMAP.md     Phased MVP plan
 ├── docker-compose.yml  Postgres+PostGIS and Redis for local dev
@@ -64,7 +65,8 @@ rentbook/
 - **API** (`apps/api`): REST under `/api/v1`, `GET /health` for checks. Real-time trip updates, bids and driver locations go through the Socket.io gateway (`src/realtime`), one room per trip (`trip:<id>`). Redis is for sockets, caching, OTP and rate limits. Prisma client is generated to `src/generated/prisma` (git-ignored) with the `pg` driver adapter.
 - **Geo**: `Vehicle.location` is a PostGIS `geography(Point, 4326)` column. Use `$queryRaw` with `ST_DWithin` / `ST_Distance` for "nearby vehicles". Trip pickup/drop keep plain lat/lng floats.
 - **Web apps**: App Router, every route under `src/app/[locale]/`. Locale routing via `next-intl` (`src/proxy.ts`, Next 16's replacement for middleware). Shared components come from `@rentbook/ui`; styles import `@rentbook/ui/styles.css`.
-- **Mobile apps**: expo-router, `src/i18n.tsx` provides `useI18n()` backed by `@rentbook/i18n`; `src/theme.ts` mirrors the web design tokens.
+- **Mobile apps**: expo-router. Shared code lives in `packages/mobile` (`@rentbook/mobile`, TS source): `api()` with token refresh, `AuthProvider`, `I18nProvider`/`useI18n()` (bn default), `useApi` polling hooks, UI kit (`Button`, `Card`, `Sheet`, …) mirroring the web tokens, `TripMap` (Leaflet in a WebView), push registration and `SupportCenter`. Each app's `src/setup.ts` calls `configure()` from `EXPO_PUBLIC_*` env. Install native packages with the versions in `expo/bundledNativeModules.json`.
+- **Phase 2 API modules**: `push` (Expo push tokens), `ratings`, `support`, `reminders` (scheduled-trip reminders), `wallet/settlement.service.ts` (cash vs online commission). Online trip payment is `POST /trips/:id/pay`; the bKash callback lands in `payments`.
 - **Shared packages**: `types` and `i18n` are compiled with `tsc` to `dist/` (Turbo builds them first via `^build`). `ui` is consumed as TypeScript source (`transpilePackages`).
 
 ## Commands

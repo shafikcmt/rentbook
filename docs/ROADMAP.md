@@ -58,13 +58,17 @@ The smallest product a real customer and a real driver can use end to end. Launc
 
 **Done when:** a customer from a Facebook ad can book, a verified driver can accept or bid, the trip completes with cash, the commission hits the driver wallet, and the admin sees it all.
 
-## Phase 2: Mobile apps & online payment
+## Phase 2: Mobile apps & online payment ✅
 
-- Publish customer and driver apps (Expo EAS builds, Play Store first)
-- Live driver location on map, push notifications
-- bKash / Nagad / card online payment through the merchant account, automatic commission split
-- Ratings & reviews both ways, simple support tickets
-- Scheduled bookings and reminders
+- ✅ Customer and driver Expo apps (`apps/customer-app`, `apps/driver-app`) sharing `packages/mobile`: OTP login, booking, trips, bids, live trip, wallet, support, bn/en
+- ✅ Live driver location on a map (web, partner panel and apps), sent every ~10 s while online
+- ✅ Push notifications (Expo push): new nearby requests, bids, trip status, payment, reminders
+- ✅ bKash online payment for trips through the merchant account; driver wallet gets fare − commission automatically; "cash received" fallback
+- ✅ Ratings both ways (1–5 stars + comment), shown on cards and in admin
+- ✅ Simple support tickets (customer/driver ↔ admin inbox)
+- ✅ Scheduled bookings with a push + SMS reminder 1 hour before
+- ⏳ Needs accounts before publishing: Expo/EAS project ID, Google Play developer account (see [DEPLOY.md](DEPLOY.md#6-mobile-apps-expo-eas))
+- Later: Nagad / card, background location when the app is closed, in-app chat
 
 ## Phase 3: Scale & trust
 

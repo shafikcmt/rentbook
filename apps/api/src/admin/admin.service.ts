@@ -47,6 +47,7 @@ export class AdminService {
       dues,
       blockedWallets,
       newLeads,
+      openTickets,
     ] = await Promise.all([
       this.prisma.trip.count({ where: { status: { in: ACTIVE_TRIP_STATUSES } } }),
       this.prisma.trip.count({ where: { status: { in: OPEN_TRIP_STATUSES } } }),
@@ -67,6 +68,7 @@ export class AdminService {
       this.prisma.wallet.aggregate({ where: { balance: { lt: 0 } }, _sum: { balance: true } }),
       this.prisma.wallet.count({ where: { isBlocked: true } }),
       this.prisma.lead.count({ where: { contacted: false } }),
+      this.prisma.supportTicket.count({ where: { status: 'OPEN' } }),
     ]);
     return {
       activeTrips,
@@ -80,6 +82,7 @@ export class AdminService {
       totalDues: -(dues._sum.balance ?? 0),
       blockedWallets,
       newLeads,
+      openTickets,
     };
   }
 

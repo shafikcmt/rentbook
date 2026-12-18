@@ -20,6 +20,8 @@ import { FaresService } from '../fares/fares.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SmsService } from '../sms/sms.service';
+import { PushService } from '../push/push.service';
+import { RatingsService } from '../ratings/ratings.service';
 import type { ClientContext } from '../tracking/tracking.service';
 import { TrackingService } from '../tracking/tracking.service';
 import type { CreateTripDto } from './trips.dto';
@@ -33,6 +35,8 @@ export class TripsService {
     private readonly realtime: RealtimeGateway,
     private readonly sms: SmsService,
     private readonly tracking: TrackingService,
+    private readonly push: PushService,
+    private readonly ratings: RatingsService,
   ) {}
 
   /** Completed trip counts, shown next to bidders so customers can judge experience. */
@@ -95,7 +99,7 @@ export class TripsService {
       minBid: quote.pricingMode === 'BIDDING' ? quote.range.min : null,
       maxBid: quote.pricingMode === 'BIDDING' ? quote.range.max : null,
       discount,
-      paymentMethod: 'CASH',
+      paymentMethod: dto.paymentMethod === 'ONLINE' ? 'ONLINE' : 'CASH',
     };
 
     let trip;
@@ -115,11 +119,52 @@ export class TripsService {
 
     const dto_ = toTrip(trip, { bids: [] });
     this.realtime.emitRequest(trip.vehicleType, 'request:new', { id: trip.id });
+    void this.notifyNearbyDrivers(trip);
     void this.tracking.metaEvent('Lead', user, ctx, {
       value: quote.fare,
       contentName: `${trip.vehicleType}:${trip.pricingMode}`,
     });
     return dto_;
+  }
+
+  /** Push "new request" to online drivers of this vehicle type near the pickup. */
+  private async notifyNearbyDrivers(trip: {
+    id: string;
+    vehicleType: string;
+    pricingMode: string;
+    pickupLat: number;
+    pickupLng: number;
+    pickupAddress: string;
+    dropAddress: string;
+    estimatedFare: number | null;
+  }) {
+    const radiusM = (trip.pricingMode === 'BIDDING' ? 150 : 30) * 1000;
+    const rows = await this.prisma.$queryRaw<Array<{ userId: string }>>`
+      SELECT DISTINCT COALESCE(v."driverId", v."ownerId") AS "userId"
+      FROM "Vehicle" v
+      WHERE v."isOnline" = true
+        AND v.status = 'ACTIVE'
+        AND v.type = ${trip.vehicleType}::"VehicleType"
+        AND v.location IS NOT NULL
+        AND ST_DWithin(
+          v.location,
+          ST_SetSRID(ST_MakePoint(${trip.pickupLng}, ${trip.pickupLat}), 4326)::geography,
+          ${radiusM}::float8
+        )
+      LIMIT 200`;
+    await this.push.toUsers(
+      rows.map((r) => r.userId),
+      {
+        title: trip.pricingMode === 'BIDDING' ? 'নতুন রিকোয়েস্ট: দর দিন' : 'নতুন রিকোয়েস্ট',
+        body:
+          `${trip.pickupAddress} → ${trip.dropAddress}` +
+          (trip.pricingMode === 'FIXED' && trip.estimatedFare
+            ? ` · ${formatTaka(trip.estimatedFare)}`
+            : ''),
+        data: { requestId: trip.id },
+      },
+      'driver',
+    );
   }
 
   async listMine(userId: string): Promise<TripDto[]> {
@@ -140,7 +185,16 @@ export class TripsService {
     if (!trip || trip.customerId !== userId) throw new NotFoundException('Trip not found');
     const visible = trip.bids.filter((b) => b.status === 'PENDING' || b.status === 'ACCEPTED');
     const counts = await this.completedCounts(visible.map((b) => b.bidderId));
-    return toTrip(trip, { bids: visible.map((b) => toBid(b, counts.get(b.bidderId) ?? 0)) });
+    return toTrip(trip, {
+      bids: visible.map((b) => toBid(b, counts.get(b.bidderId) ?? 0)),
+      withLocation: true,
+      myRating: trip.status === 'COMPLETED' ? await this.ratings.mine(id, userId) : null,
+    });
+  }
+
+  /** Customer rates the driver after the trip. */
+  rateDriver(userId: string, tripId: string, stars: number, comment?: string) {
+    return this.ratings.rate(tripId, userId, 'customer', stars, comment);
   }
 
   async cancel(userId: string, id: string, reason?: string): Promise<TripDto> {
@@ -171,6 +225,15 @@ export class TripsService {
       void this.sms.send(
         updated.driver.phone,
         `RentBook: trip ${updated.code} was cancelled by the customer.`,
+      );
+      void this.push.toUsers(
+        [updated.driver.id],
+        {
+          title: 'ট্রিপ বাতিল',
+          body: `${updated.code}: কাস্টমার বাতিল করেছেন`,
+          data: { tripId: id },
+        },
+        'driver',
       );
     }
     return dto;
@@ -213,6 +276,15 @@ export class TripsService {
     this.realtime.emitTripUpdate(tripId, 'trip:update', dto);
     this.realtime.emitRequest(updated.vehicleType, 'request:gone', { id: tripId });
     if (updated.driver) {
+      void this.push.toUsers(
+        [updated.driver.id],
+        {
+          title: 'আপনার দর গ্রহণ হয়েছে',
+          body: `${updated.code} · ${formatTaka(updated.finalFare ?? 0)}`,
+          data: { tripId },
+        },
+        'driver',
+      );
       void this.sms.send(
         updated.driver.phone,
         `RentBook: your bid ${formatTaka(updated.finalFare ?? 0, 'en')} for trip ${updated.code} was accepted. Customer: ${localBdPhone(updated.customer.phone)}`,

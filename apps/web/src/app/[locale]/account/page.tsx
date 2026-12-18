@@ -2,12 +2,12 @@
 
 import { Button, Card, Field, Input } from '@rentbook/ui';
 import { api, localPhone, money, useAction, useAuth } from '@rentbook/ui/client';
-import { Copy, Gift, LogOut, Share2 } from 'lucide-react';
+import { ChevronRight, Copy, Gift, LifeBuoy, LogOut, Share2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { RequireLogin } from '@/components/require-login';
 import { SiteHeaderClientless } from '@/components/simple-header';
-import { useRouter } from '@/i18n/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import { SITE_URL } from '@/lib/site';
 
 function Account() {
@@ -98,6 +98,13 @@ function Account() {
           </Button>
         </Card>
       ) : null}
+      <Link href="/support">
+        <Card className="flex min-h-14 items-center gap-3 p-4 font-medium">
+          <LifeBuoy className="size-5 text-primary" />
+          <span className="flex-1">{t('support.title')}</span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Card>
+      </Link>
       <Button
         variant="outline"
         onClick={() => {

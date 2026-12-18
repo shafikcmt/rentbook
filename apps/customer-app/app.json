@@ -6,10 +6,42 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "ios": { "bundleIdentifier": "bd.rentbook.app", "supportsTablet": false },
-    "android": { "package": "bd.rentbook.app" },
-    "web": { "bundler": "metro", "output": "single" },
-    "plugins": ["expo-router", "expo-localization"],
-    "experiments": { "typedRoutes": true }
+    "ios": {
+      "bundleIdentifier": "bd.rentbook.app",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "bd.rentbook.app",
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "RentBook uses your location to fill in the pickup address."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0f9d58"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    }
   }
 }

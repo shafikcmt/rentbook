@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { formatTaka, type OnlinePaymentStart } from '@rentbook/types';
+import { amountDue } from '../common/serializers';
+import { PushService } from '../push/push.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { TrackingService } from '../tracking/tracking.service';
+import { SettlementService } from '../wallet/settlement.service';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { WalletService } from '../wallet/wallet.service';
@@ -11,7 +17,19 @@ export class PaymentsService {
     private readonly wallet: WalletService,
     private readonly bkash: BkashClient,
     private readonly config: ConfigService,
+    private readonly settlement: SettlementService,
+    private readonly realtime: RealtimeGateway,
+    private readonly push: PushService,
+    private readonly tracking: TrackingService,
   ) {}
+
+  get webUrl() {
+    return this.config.get<string>('WEB_URL', 'http://localhost:3000').replace(/\/$/, '');
+  }
+
+  /** Deep links back into the mobile apps after bKash. */
+  static readonly CUSTOMER_APP_URL = 'rentbook://';
+  static readonly DRIVER_APP_URL = 'rentbook-partner://';
 
   private get apiPublicUrl() {
     return this.config.get<string>('API_PUBLIC_URL', 'http://localhost:4000').replace(/\/$/, '');
@@ -22,7 +40,7 @@ export class PaymentsService {
   }
 
   /** Owner/driver pays wallet dues (or tops up) with bKash. */
-  async startDuesPayment(userId: string, amount: number) {
+  async startDuesPayment(userId: string, amount: number, returnTo: 'web' | 'app' = 'web') {
     const wallet = await this.wallet.ensure(userId);
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     const pending = await this.prisma.transaction.create({
@@ -32,7 +50,8 @@ export class PaymentsService {
         status: 'PENDING',
         amount,
         method: 'bkash',
-        note: 'Wallet dues payment',
+        // The "(app)" marker sends the driver back into the app after bKash.
+        note: returnTo === 'app' ? 'Wallet dues payment (app)' : 'Wallet dues payment',
       },
     });
     try {
@@ -58,12 +77,58 @@ export class PaymentsService {
     }
   }
 
-  /** bKash redirects here after the customer pays or cancels. Returns where to send the browser. */
+  /** Customer pays a completed ONLINE trip with bKash. */
+  async startTripPayment(
+    userId: string,
+    tripId: string,
+    returnTo: 'web' | 'app',
+  ): Promise<OnlinePaymentStart> {
+    const trip = await this.prisma.trip.findUnique({
+      where: { id: tripId },
+      include: { customer: true },
+    });
+    if (!trip || trip.customerId !== userId) throw new NotFoundException('Trip not found');
+    const amount = amountDue(trip);
+    if (amount <= 0) throw new BadRequestException('Nothing to pay for this trip');
+
+    const payment = await this.prisma.payment.create({
+      data: { tripId, userId, amount, method: 'bkash', returnTo },
+    });
+    try {
+      const created = await this.bkash.create({
+        amount,
+        invoice: payment.id,
+        payer: trip.customer.phone.replace('+88', ''),
+        callbackURL: `${this.apiPublicUrl}/api/v1/payments/bkash/callback`,
+      });
+      await this.prisma.payment.update({
+        where: { id: payment.id },
+        data: { reference: created.paymentID },
+      });
+      return { url: created.bkashURL, mock: this.bkash.isMock };
+    } catch (error) {
+      await this.prisma.payment.update({ where: { id: payment.id }, data: { status: 'FAILED' } });
+      throw new BadRequestException(
+        `bKash is not available right now: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /** bKash redirects here after the payer pays or cancels. Returns where to send the browser. */
   async handleCallback(paymentID: string, status: string): Promise<string> {
-    const back = (result: string) => `${this.partnerUrl}/bn/wallet?payment=${result}`;
+    const tripPayment = paymentID
+      ? await this.prisma.payment.findUnique({ where: { reference: paymentID } })
+      : null;
+    if (tripPayment) return this.handleTripCallback(tripPayment.id, paymentID, status);
+
     const pending = await this.prisma.transaction.findFirst({
       where: { reference: paymentID, method: 'bkash' },
     });
+    const toApp = pending?.note?.endsWith('(app)');
+    const back = (result: string) =>
+      toApp
+        ? `${PaymentsService.DRIVER_APP_URL}wallet?payment=${result}`
+        : `${this.partnerUrl}/bn/wallet?payment=${result}`;
     if (!pending) return back('failed');
     if (pending.status === 'SUCCESS') return back('success');
     if (status !== 'success') {
@@ -95,6 +160,77 @@ export class PaymentsService {
         pendingId: pending.id,
       });
     });
+    return back('success');
+  }
+
+  private async handleTripCallback(
+    paymentId: string,
+    paymentID: string,
+    status: string,
+  ): Promise<string> {
+    const payment = await this.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    const back = (result: string) =>
+      payment.returnTo === 'app'
+        ? `${PaymentsService.CUSTOMER_APP_URL}trips/${payment.tripId}?payment=${result}`
+        : `${this.webUrl}/bn/trips/${payment.tripId}?payment=${result}`;
+    if (payment.status === 'SUCCESS') return back('success');
+    if (status !== 'success') {
+      await this.prisma.payment.update({ where: { id: payment.id }, data: { status: 'FAILED' } });
+      return back(status === 'cancel' ? 'cancelled' : 'failed');
+    }
+    const result = await this.bkash.execute(paymentID, payment.amount);
+    if (!result.ok) {
+      await this.prisma.payment.update({ where: { id: payment.id }, data: { status: 'FAILED' } });
+      return back('failed');
+    }
+
+    const paid = await this.prisma.$transaction(async (tx) => {
+      const fresh = await tx.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      if (fresh.status === 'SUCCESS') return null;
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: { status: 'SUCCESS', trxId: result.trxID ?? null },
+      });
+      // Only the first successful payment settles the trip.
+      const marked = await tx.trip.updateMany({
+        where: { id: payment.tripId, paymentStatus: 'UNPAID', paymentMethod: 'ONLINE' },
+        data: { paymentStatus: 'PAID' },
+      });
+      if (marked.count !== 1) return null;
+      const trip = await tx.trip.findUniqueOrThrow({
+        where: { id: payment.tripId },
+        include: { fare: true, customer: true },
+      });
+      await this.settlement.settle(
+        tx,
+        trip,
+        trip.fare ? Number(trip.fare.commissionPct) : 0,
+        'ONLINE',
+        result.trxID ?? paymentID,
+      );
+      return trip;
+    });
+
+    if (paid) {
+      this.realtime.emitTripUpdate(paid.id, 'trip:paid', { id: paid.id });
+      if (paid.driverId) {
+        void this.push.toUsers(
+          [paid.driverId],
+          {
+            title: 'কাস্টমার bKash-এ পে করেছেন',
+            body: `${paid.code} · ${formatTaka(payment.amount)}`,
+            data: { tripId: paid.id },
+          },
+          'driver',
+        );
+      }
+      void this.tracking.metaEvent(
+        'Purchase',
+        { id: paid.customer.id, phone: paid.customer.phone, name: paid.customer.name },
+        { eventId: `purchase-${paid.id}` },
+        { value: payment.amount, contentName: paid.vehicleType },
+      );
+    }
     return back('success');
   }
 

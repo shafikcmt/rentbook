@@ -9,10 +9,14 @@ import { PartnerModule } from './partner/partner.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PlacesModule } from './places/places.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { PushModule } from './push/push.module';
+import { RatingsModule } from './ratings/ratings.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { RedisModule } from './redis/redis.module';
+import { RemindersModule } from './reminders/reminders.module';
 import { SettingsModule } from './settings/settings.module';
 import { SmsModule } from './sms/sms.module';
+import { SupportModule } from './support/support.module';
 import { TrackingModule } from './tracking/tracking.module';
 import { TripsModule } from './trips/trips.module';
 import { UploadsModule } from './uploads/uploads.module';
@@ -28,6 +32,8 @@ import { WalletModule } from './wallet/wallet.module';
     TrackingModule,
     PlacesModule,
     RealtimeModule,
+    PushModule,
+    RatingsModule,
     WalletModule,
     AuthModule,
     HealthModule,
@@ -38,6 +44,8 @@ import { WalletModule } from './wallet/wallet.module';
     LeadsModule,
     UploadsModule,
     AdminModule,
+    SupportModule,
+    RemindersModule,
   ],
 })
 export class AppModule {}

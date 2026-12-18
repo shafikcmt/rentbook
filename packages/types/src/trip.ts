@@ -170,3 +170,27 @@ export function normalizeBdPhone(input: string): string | null {
 export function localBdPhone(phone: string): string {
   return phone.startsWith('+88') ? phone.slice(3) : phone;
 }
+
+/** Stars are whole numbers from 1 to 5. */
+export function isValidStars(stars: number): boolean {
+  return Number.isInteger(stars) && stars >= 1 && stars <= 5;
+}
+
+/** Running average after one more rating, rounded to 2 decimals. */
+export function addRating(
+  current: { avg: number; count: number },
+  stars: number,
+): { avg: number; count: number } {
+  const count = current.count + 1;
+  const avg = Math.round(((current.avg * current.count + stars) / count) * 100) / 100;
+  return { avg, count };
+}
+
+/** Minutes before a scheduled trip when the customer and driver get a reminder. */
+export const REMINDER_MINUTES = 60;
+
+/** Should a scheduled trip get its reminder now? */
+export function isReminderDue(scheduledAt: Date, now: Date = new Date()): boolean {
+  const diff = scheduledAt.getTime() - now.getTime();
+  return diff > 0 && diff <= REMINDER_MINUTES * 60_000;
+}

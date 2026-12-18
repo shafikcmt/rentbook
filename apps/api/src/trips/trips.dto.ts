@@ -13,7 +13,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { TripType, VehicleType } from '@rentbook/types';
+import { PaymentMethod, TripType, VehicleType } from '@rentbook/types';
 import { ClientContextDto } from '../tracking/client-context';
 
 export class CreateTripDto {
@@ -30,6 +30,11 @@ export class CreateTripDto {
   @IsString() @Length(2, 200) dropAddress: string;
   @IsLatitude() dropLat: number;
   @IsLongitude() dropLng: number;
+
+  /** CASH (default) or ONLINE (bKash after the trip) */
+  @IsOptional()
+  @IsIn([PaymentMethod.CASH, PaymentMethod.ONLINE])
+  paymentMethod?: PaymentMethod;
 
   /** Leave empty for "now" */
   @IsOptional()
@@ -64,4 +69,11 @@ export class CancelTripDto {
   @IsString()
   @MaxLength(200)
   reason?: string;
+}
+
+export class PayTripDto {
+  /** Where bKash sends the customer back: the website or the mobile app */
+  @IsOptional()
+  @IsIn(['web', 'app'])
+  returnTo?: 'web' | 'app';
 }

@@ -6,11 +6,11 @@ import {
 } from '@nestjs/common';
 import {
   ACTIVE_TRIP_STATUSES,
+  calculateCommission,
   calculateWaitingCharge,
   canDriverMoveTo,
   formatTaka,
   localBdPhone,
-  settleTrip,
   type PartnerProfileDto,
   type TripDto,
 } from '@rentbook/types';
@@ -24,6 +24,9 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SmsService } from '../sms/sms.service';
 import { TrackingService } from '../tracking/tracking.service';
 import type { ClientContext } from '../tracking/tracking.service';
+import { PushService } from '../push/push.service';
+import { RatingsService } from '../ratings/ratings.service';
+import { SettlementService } from '../wallet/settlement.service';
 import { WalletService } from '../wallet/wallet.service';
 import type { ApplyDto, StatusDto, VehicleInputDto } from './partner.dto';
 
@@ -40,6 +43,9 @@ export class PartnerService {
     private readonly realtime: RealtimeGateway,
     private readonly sms: SmsService,
     private readonly tracking: TrackingService,
+    private readonly push: PushService,
+    private readonly ratings: RatingsService,
+    private readonly settlement: SettlementService,
   ) {}
 
   async profile(userId: string): Promise<PartnerProfileDto> {
@@ -194,13 +200,33 @@ export class PartnerService {
     const vehicle = await this.assertApproved(user);
     if (online) await this.wallet.assertCanTakeTrips(user.id);
     await this.prisma.vehicle.update({ where: { id: vehicle.id }, data: { isOnline: online } });
-    if (lat !== undefined && lng !== undefined) {
-      await this.prisma.$executeRaw`
-        UPDATE "Vehicle"
-        SET location = ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography, "locationAt" = NOW()
-        WHERE id = ${vehicle.id}`;
-    }
+    if (lat !== undefined && lng !== undefined) await this.saveLocation(vehicle.id, lat, lng);
     return { online, vehicleId: vehicle.id };
+  }
+
+  private async saveLocation(vehicleId: string, lat: number, lng: number) {
+    await this.prisma.$executeRaw`
+      UPDATE "Vehicle"
+      SET location = ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography,
+          lat = ${lat}, lng = ${lng}, "locationAt" = NOW()
+      WHERE id = ${vehicleId}`;
+  }
+
+  /**
+   * The driver app/panel sends its position every few seconds while online.
+   * Customers following an active trip see it move on the map (`trip:location`).
+   */
+  async updateLocation(user: AuthUser, lat: number, lng: number) {
+    const vehicle = await this.workingVehicle(user.id);
+    if (!vehicle) return { ok: false };
+    await this.saveLocation(vehicle.id, lat, lng);
+    const active = await this.prisma.trip.findMany({
+      where: { driverId: user.id, status: { in: ACTIVE_TRIP_STATUSES } },
+      select: { id: true },
+    });
+    const at = new Date().toISOString();
+    for (const t of active) this.realtime.emitTripUpdate(t.id, 'trip:location', { lat, lng, at });
+    return { ok: true };
   }
 
   /** Open requests for my vehicle type, nearest first when my location is known. */
@@ -284,6 +310,15 @@ export class PartnerService {
     this.realtime.emitTripUpdate(tripId, 'trip:update', dto);
     this.realtime.emitRequest(trip.vehicleType, 'request:gone', { id: tripId });
     if (trip.driver && trip.vehicle) {
+      void this.push.toUsers(
+        [trip.customerId],
+        {
+          title: `${trip.driver.name} আসছেন`,
+          body: `${trip.vehicle.registrationNumber} · ${formatTaka(trip.finalFare ?? 0)}`,
+          data: { tripId: trip.id },
+        },
+        'customer',
+      );
       void this.sms.send(
         trip.customer.phone,
         `RentBook ${trip.code}: driver ${trip.driver.name} (${localBdPhone(trip.driver.phone)}), ${trip.vehicle.registrationNumber}. Fare ${formatTaka(trip.finalFare ?? 0, 'en')}.`,
@@ -325,6 +360,15 @@ export class PartnerService {
     });
     const dto = toBid(bid, counts);
     this.realtime.emitTripUpdate(tripId, 'trip:bid', dto);
+    void this.push.toUsers(
+      [trip.customerId],
+      {
+        title: 'নতুন দর এসেছে',
+        body: `${bid.bidder.name}: ${formatTaka(amount)} · ${trip.code}`,
+        data: { tripId },
+      },
+      'customer',
+    );
     return dto;
   }
 
@@ -362,7 +406,12 @@ export class PartnerService {
       where: { id: tripId },
       include: tripInclude,
     });
-    return toTrip(trip);
+    return toTrip(trip, { myRating: await this.ratings.mine(tripId, userId) });
+  }
+
+  /** Driver rates the customer after the trip. */
+  async rateCustomer(userId: string, tripId: string, stars: number, comment?: string) {
+    return this.ratings.rate(tripId, userId, 'driver', stars, comment);
   }
 
   /** Driver moves the trip forward: arriving → started → (waiting) → completed. */
@@ -387,12 +436,25 @@ export class PartnerService {
     });
     const out = toTrip(updated);
     this.realtime.emitTripUpdate(tripId, 'trip:update', out);
+    const note: Partial<Record<string, string>> = {
+      DRIVER_ARRIVING: 'ড্রাইভার পিকআপে পৌঁছেছেন',
+      IN_PROGRESS: 'ট্রিপ শুরু হয়েছে',
+    };
+    const title = note[dto.status];
+    if (title) {
+      void this.push.toUsers(
+        [updated.customerId],
+        { title, body: `${updated.code} · ${updated.dropAddress}`, data: { tripId } },
+        'customer',
+      );
+    }
     return out;
   }
 
   /**
-   * Complete the trip and settle money (cash in Phase 1):
-   * driver keeps the cash, commission is debited from the wallet, referral discount refunded.
+   * Complete the trip.
+   * Cash: settled now (driver keeps the cash, commission debited from the wallet).
+   * Online: stays UNPAID until the customer pays with bKash; then the wallet is credited.
    */
   private async complete(tripId: string, waitedMinutes: number): Promise<TripDto> {
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -409,13 +471,10 @@ export class PartnerService {
               freeMinutes: fare.freeWaitMinutes,
             })
           : 0;
-      const s = settleTrip({
-        fare: trip.finalFare ?? trip.estimatedFare ?? 0,
-        waitingCharge,
-        discount: trip.discount,
-        commissionPct: fare ? Number(fare.commissionPct) : 0,
-        paymentMethod: trip.paymentMethod,
-      });
+      const commissionPct = fare ? Number(fare.commissionPct) : 0;
+      const isCash = trip.paymentMethod !== 'ONLINE';
+      const total = (trip.finalFare ?? trip.estimatedFare ?? 0) + waitingCharge;
+      const commission = calculateCommission(total, commissionPct);
 
       const done = await tx.trip.updateMany({
         where: { id: tripId, status: { in: ['IN_PROGRESS', 'WAITING'] } },
@@ -424,38 +483,13 @@ export class PartnerService {
           completedAt: new Date(),
           waitedMinutes,
           waitingCharge,
-          commission: s.commission,
-          paymentStatus: 'PAID',
+          commission,
+          paymentStatus: isCash ? 'PAID' : 'UNPAID',
         },
       });
       if (done.count !== 1) throw new BadRequestException('Trip already completed');
-
-      const driverId = trip.driverId!;
-      if (trip.paymentMethod === 'CASH') {
-        if (s.commission > 0) {
-          await this.wallet.apply(tx, driverId, {
-            type: 'COMMISSION',
-            amount: -s.commission,
-            tripId,
-            method: 'cash',
-            note: `Commission ${trip.code}`,
-          });
-        }
-        if (trip.discount > 0) {
-          await this.wallet.apply(tx, driverId, {
-            type: 'REFUND',
-            amount: Math.min(trip.discount, s.total),
-            tripId,
-            note: `Referral discount paid by RentBook ${trip.code}`,
-          });
-        }
-      } else {
-        await this.wallet.apply(tx, driverId, {
-          type: 'TRIP_EARNING',
-          amount: s.walletDelta,
-          tripId,
-          note: `Earning ${trip.code}`,
-        });
+      if (isCash) {
+        await this.settlement.settle(tx, { ...trip, waitingCharge }, commissionPct, 'CASH');
       }
       return tx.trip.findUniqueOrThrow({ where: { id: tripId }, include: tripInclude });
     });
@@ -464,6 +498,7 @@ export class PartnerService {
     this.realtime.emitTripUpdate(tripId, 'trip:update', dto);
     const total = (updated.finalFare ?? 0) + updated.waitingCharge;
     const pays = total - Math.min(updated.discount, total);
+    const isCash = updated.paymentMethod !== 'ONLINE';
     void this.sms.send(
       updated.customer.phone,
       `RentBook receipt ${updated.code}: fare ${formatTaka(updated.finalFare ?? 0, 'en')}` +
@@ -471,13 +506,67 @@ export class PartnerService {
         (updated.discount
           ? ` - discount ${formatTaka(Math.min(updated.discount, total), 'en')}`
           : '') +
-        `. Paid cash ${formatTaka(pays, 'en')}. Thank you!`,
+        (isCash
+          ? `. Paid cash ${formatTaka(pays, 'en')}. Thank you!`
+          : `. Please pay ${formatTaka(pays, 'en')} with bKash in the app. Thank you!`),
     );
+    void this.push.toUsers(
+      [updated.customerId],
+      {
+        title: isCash ? 'ট্রিপ শেষ হয়েছে' : 'ট্রিপ শেষ, bKash-এ পে করুন',
+        body: `${updated.code} · ${formatTaka(pays)}`,
+        data: { tripId },
+      },
+      'customer',
+    );
+    if (isCash) {
+      void this.tracking.metaEvent(
+        'Purchase',
+        { id: updated.customer.id, phone: updated.customer.phone, name: updated.customer.name },
+        { eventId: `purchase-${updated.id}` },
+        { value: pays, contentName: updated.vehicleType },
+      );
+    }
+    return dto;
+  }
+
+  /**
+   * Online trip, but the customer paid cash in hand instead: the driver confirms,
+   * and the trip is settled like a cash trip.
+   */
+  async cashReceived(userId: string, tripId: string): Promise<TripDto> {
+    await this.myTrip(userId, tripId);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const trip = await tx.trip.findUniqueOrThrow({
+        where: { id: tripId },
+        include: { fare: true },
+      });
+      const switched = await tx.trip.updateMany({
+        where: {
+          id: tripId,
+          status: 'COMPLETED',
+          paymentMethod: 'ONLINE',
+          paymentStatus: 'UNPAID',
+        },
+        data: { paymentMethod: 'CASH', paymentStatus: 'PAID' },
+      });
+      if (switched.count !== 1) throw new BadRequestException('This trip is already paid');
+      await this.settlement.settle(
+        tx,
+        trip,
+        trip.fare ? Number(trip.fare.commissionPct) : 0,
+        'CASH',
+      );
+      return tx.trip.findUniqueOrThrow({ where: { id: tripId }, include: tripInclude });
+    });
+    const dto = toTrip(updated);
+    this.realtime.emitTripUpdate(tripId, 'trip:update', dto);
+    const total = (updated.finalFare ?? 0) + updated.waitingCharge;
     void this.tracking.metaEvent(
       'Purchase',
       { id: updated.customer.id, phone: updated.customer.phone, name: updated.customer.name },
       { eventId: `purchase-${updated.id}` },
-      { value: pays, contentName: updated.vehicleType },
+      { value: total - Math.min(updated.discount, total), contentName: updated.vehicleType },
     );
     return dto;
   }
@@ -514,6 +603,15 @@ export class PartnerService {
     void this.sms.send(
       updated.customer.phone,
       `RentBook ${updated.code}: the driver could not come. We are finding you another driver.`,
+    );
+    void this.push.toUsers(
+      [updated.customerId],
+      {
+        title: 'ড্রাইভার আসতে পারছেন না',
+        body: `${updated.code}: আমরা আরেকজন ড্রাইভার খুঁজছি`,
+        data: { tripId },
+      },
+      'customer',
     );
     return { ok: true };
   }

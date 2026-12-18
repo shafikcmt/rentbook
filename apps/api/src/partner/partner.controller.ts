@@ -4,7 +4,16 @@ import { type AuthUser, AuthGuard, CurrentUser, PARTNER_ROLES, Roles } from '../
 import { PaymentsService } from '../payments/payments.service';
 import { clientContext } from '../tracking/client-context';
 import { WalletService } from '../wallet/wallet.service';
-import { ApplyDto, BidDto, OnlineDto, PayDuesDto, StatusDto, VehicleInputDto } from './partner.dto';
+import { RateDto } from '../ratings/ratings.dto';
+import {
+  ApplyDto,
+  BidDto,
+  LocationDto,
+  OnlineDto,
+  PayDuesDto,
+  StatusDto,
+  VehicleInputDto,
+} from './partner.dto';
 import { PartnerService } from './partner.service';
 
 @Controller('partner')
@@ -37,6 +46,13 @@ export class PartnerController {
   @Roles(...PARTNER_ROLES)
   online(@CurrentUser() user: AuthUser, @Body() dto: OnlineDto) {
     return this.partner.setOnline(user, dto.online, dto.lat, dto.lng);
+  }
+
+  /** Live position, sent every few seconds while online. */
+  @Post('location')
+  @Roles(...PARTNER_ROLES)
+  location(@CurrentUser() user: AuthUser, @Body() dto: LocationDto) {
+    return this.partner.updateLocation(user, dto.lat, dto.lng);
   }
 
   @Get('requests')
@@ -81,6 +97,19 @@ export class PartnerController {
     return this.partner.updateStatus(user.id, id, dto);
   }
 
+  /** Online trip paid in cash instead: settle it as a cash trip. */
+  @Post('trips/:id/cash-received')
+  @Roles(...PARTNER_ROLES)
+  cashReceived(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.partner.cashReceived(user.id, id);
+  }
+
+  @Post('trips/:id/rate')
+  @Roles(...PARTNER_ROLES)
+  rate(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: RateDto) {
+    return this.partner.rateCustomer(user.id, id, dto.stars, dto.comment);
+  }
+
   @Post('trips/:id/release')
   @Roles(...PARTNER_ROLES)
   release(@CurrentUser() user: AuthUser, @Param('id') id: string) {
@@ -97,6 +126,6 @@ export class PartnerController {
   @Post('wallet/pay')
   @Roles(...PARTNER_ROLES)
   pay(@CurrentUser() user: AuthUser, @Body() dto: PayDuesDto) {
-    return this.payments.startDuesPayment(user.id, dto.amount);
+    return this.payments.startDuesPayment(user.id, dto.amount, dto.returnTo ?? 'web');
   }
 }

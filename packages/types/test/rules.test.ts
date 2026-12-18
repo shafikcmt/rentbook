@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  calculateCommission,
+  addRating,
+  isReminderDue,
+  isValidStars,
   calculateFixedFare,
   calculateWaitingCharge,
   canCustomerCancel,
@@ -108,4 +112,21 @@ test('taka formatting', () => {
   assert.equal(formatTaka(120000, 'en'), '৳1,200');
   assert.equal(formatTaka(-5000, 'en'), '-৳50');
   assert.equal(formatTaka(120000, 'bn'), '১,২০০ টাকা');
+});
+
+test('ratings average and reminders', () => {
+  assert.equal(isValidStars(5), true);
+  assert.equal(isValidStars(0), false);
+  assert.equal(isValidStars(4.5), false);
+  assert.deepEqual(addRating({ avg: 0, count: 0 }, 4), { avg: 4, count: 1 });
+  assert.deepEqual(addRating({ avg: 4, count: 1 }, 5), { avg: 4.5, count: 2 });
+  const now = new Date('2026-12-18T10:00:00Z');
+  assert.equal(isReminderDue(new Date('2026-12-18T10:30:00Z'), now), true);
+  assert.equal(isReminderDue(new Date('2026-12-18T12:00:00Z'), now), false);
+  assert.equal(isReminderDue(new Date('2026-12-18T09:59:00Z'), now), false);
+});
+
+test('commission is whole taka', () => {
+  assert.equal(calculateCommission(53200, 12), 6400); // 63.84 → 64 taka
+  assert.equal(calculateCommission(180000, 12), 21600);
 });

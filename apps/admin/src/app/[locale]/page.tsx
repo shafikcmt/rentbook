@@ -9,6 +9,7 @@ import {
   Car,
   CheckCircle2,
   Inbox,
+  LifeBuoy,
   PhoneCall,
   Route,
   ShieldCheck,
@@ -67,6 +68,13 @@ function Dashboard() {
       icon: PhoneCall,
       href: '/leads',
       alert: data.newLeads > 0,
+    },
+    {
+      label: t('openTickets'),
+      value: n(data.openTickets),
+      icon: LifeBuoy,
+      href: '/support',
+      alert: data.openTickets > 0,
     },
     {
       label: t('totalDues'),

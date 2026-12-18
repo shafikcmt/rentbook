@@ -5,6 +5,7 @@
 import type {
   PaymentMethod,
   PricingMode,
+  TicketStatus,
   TripStatus,
   TripType,
   UserRole,
@@ -88,6 +89,46 @@ export interface PersonDto {
   name: string;
   phone: string;
   completedTrips?: number;
+  /** Average stars (1–5), null when nobody rated yet */
+  rating?: number | null;
+  ratingCount?: number;
+}
+
+export interface LatLngAt {
+  lat: number;
+  lng: number;
+  at: string;
+}
+
+export interface RatingDto {
+  stars: number;
+  comment: string | null;
+}
+
+export interface OnlinePaymentStart {
+  url: string;
+  mock: boolean;
+}
+
+export interface TicketMessageDto {
+  id: string;
+  body: string;
+  fromStaff: boolean;
+  authorName: string;
+  createdAt: string;
+}
+
+export interface TicketDto {
+  id: string;
+  code: string;
+  subject: string;
+  status: TicketStatus;
+  tripCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user?: PersonDto;
+  lastMessage?: string;
+  messages?: TicketMessageDto[];
 }
 
 export interface BidDto {
@@ -142,6 +183,12 @@ export interface TripDto {
   bids?: BidDto[];
   /** For the partner: my own bid on this trip */
   myBid?: BidDto | null;
+  /** Driver's last known position while the trip is active (customer view) */
+  driverLocation?: LatLngAt | null;
+  /** Stars the viewer gave on this trip, if any */
+  myRating?: RatingDto | null;
+  /** Amount still to pay online (ONLINE trips after completion), poisha */
+  amountDue?: number;
 }
 
 export interface TransactionDto {
@@ -190,6 +237,7 @@ export interface AdminStatsDto {
   totalDues: number;
   blockedWallets: number;
   newLeads: number;
+  openTickets: number;
 }
 
 export interface AdminPartnerDto {
@@ -206,6 +254,8 @@ export interface AdminPartnerDto {
   createdAt: string;
   vehicles: VehicleDto[];
   wallet: { balance: number; negativeLimit: number; isBlocked: boolean } | null;
+  rating: number | null;
+  ratingCount: number;
 }
 
 export interface FareDto {

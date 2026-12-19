@@ -33,11 +33,18 @@ export function FileUpload({
   value,
   onChange,
   required,
+  hint,
+  error,
+  invalid,
 }: {
   label: string;
   value: string | null;
   onChange: (url: string | null) => void;
   required?: boolean;
+  hint?: string;
+  error?: string;
+  /** Red border without a message (the parent shows it). */
+  invalid?: boolean;
 }) {
   const t = useTranslations('common');
   const errorText = useErrorText();
@@ -57,14 +64,20 @@ export function FileUpload({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium">
-        {label}
-        {required ? <span className="text-destructive"> *</span> : null}
-      </span>
+      {label ? (
+        <span className="text-sm font-medium">
+          {label}
+          {required ? <span className="text-destructive"> *</span> : null}
+        </span>
+      ) : null}
       <div
         className={cn(
           'relative flex h-28 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed transition',
-          value ? 'border-primary/40 bg-primary/5' : 'border-border bg-muted/50 hover:bg-muted',
+          value
+            ? 'border-primary/40 bg-primary/5'
+            : error || invalid
+              ? 'border-destructive/60 bg-destructive/5'
+              : 'border-border bg-muted/50 hover:bg-muted',
         )}
       >
         {value && !isPdf && !value.endsWith('.pdf') ? (
@@ -106,6 +119,10 @@ export function FileUpload({
       </div>
       {action.error ? (
         <span className="text-xs text-destructive">{errorText(action.error)}</span>
+      ) : error && !value ? (
+        <span className="text-xs font-medium text-destructive">{error}</span>
+      ) : hint ? (
+        <span className="text-xs text-muted-foreground">{hint}</span>
       ) : null}
       <input
         ref={input}
@@ -128,12 +145,16 @@ export function MultiUpload({
   onChange,
   max = 4,
   required,
+  hint,
+  error,
 }: {
   label: string;
   values: string[];
   onChange: (urls: string[]) => void;
   max?: number;
   required?: boolean;
+  hint?: string;
+  error?: string;
 }) {
   const slots = [...values, ...(values.length < max ? [null] : [])];
   return (
@@ -154,9 +175,15 @@ export function MultiUpload({
               else copy.splice(i, 1);
               onChange(copy.filter(Boolean));
             }}
+            invalid={!!error && values.length === 0}
           />
         ))}
       </div>
+      {error && values.length === 0 ? (
+        <span className="text-xs font-medium text-destructive">{error}</span>
+      ) : hint ? (
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      ) : null}
     </div>
   );
 }

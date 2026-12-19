@@ -31,6 +31,7 @@ import {
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
+import { FleetDriverCard } from '@/fleet';
 import { useProfile } from '@/profile';
 
 type Period = EarningsReportDto['period'];
@@ -226,6 +227,18 @@ export default function WalletScreen() {
     await reload();
     await profile.reload();
   };
+
+  const owner = profile.data?.fleetOwner;
+  if (owner) {
+    // Fleet drivers: the owner's wallet pays commission and receives online earnings.
+    return (
+      <Screen>
+        <Title>{m.partner.wallet}</Title>
+        <FleetDriverCard owner={owner} />
+        <EarningsCard />
+      </Screen>
+    );
+  }
 
   return (
     <Screen

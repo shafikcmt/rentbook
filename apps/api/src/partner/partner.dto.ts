@@ -110,3 +110,17 @@ export class PayoutRequestDto {
 export class ReportQueryDto {
   @IsOptional() @IsIn(['today', 'week', 'month']) period?: 'today' | 'week' | 'month';
 }
+
+/** Owner adds a driver to their fleet. */
+export class FleetDriverInputDto {
+  @IsString() @Length(2, 60) name: string;
+  @IsString() @Matches(/^(\+?88)?01[3-9]\d{8}$/) phone: string;
+  @IsString() @Length(4, 30) licenseNumber: string;
+  @IsOptional() @IsString() @Matches(UPLOAD_URL) licensePhotoUrl?: string;
+  @IsOptional() @IsString() @Matches(/^\d{10,17}$/) nidNumber?: string;
+}
+
+export class FleetAssignDto {
+  /** null = nobody drives this vehicle for now */
+  @IsOptional() @IsString() @MaxLength(40) driverId: string | null;
+}

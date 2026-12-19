@@ -464,6 +464,45 @@ export interface PartnerProfileDto {
   vehicles: VehicleDto[];
   wallet: Omit<WalletDto, 'transactions' | 'pendingPayouts' | 'available'> | null;
   today: { trips: number; earnings: number };
+  /** I am online on the vehicle I drive right now */
+  online: boolean;
+  /** Set when I drive an owner's vehicle: the owner handles money and dues */
+  fleetOwner: { name: string; phone: string } | null;
+}
+
+/** Trips and net earnings (fare + waiting − commission) in a period. */
+export interface FleetStatDto {
+  trips: number;
+  earnings: number;
+}
+
+export interface FleetDriverDto {
+  id: string;
+  name: string;
+  phone: string;
+  status: UserStatus;
+  /** The owner's own row */
+  isMe: boolean;
+  vehicle: Pick<VehicleDto, 'id' | 'type' | 'registrationNumber'> | null;
+  isOnline: boolean;
+  today: FleetStatDto;
+  month: FleetStatDto;
+}
+
+export interface FleetVehicleDto {
+  vehicle: VehicleDto;
+  driver: { id: string; name: string; phone: string } | null;
+  today: FleetStatDto;
+  month: FleetStatDto;
+}
+
+/** Owner's fleet: who drives what, and what each vehicle and driver earned. */
+export interface FleetDto {
+  drivers: FleetDriverDto[];
+  vehicles: FleetVehicleDto[];
+  today: FleetStatDto;
+  month: FleetStatDto;
+  recentTrips: TripDto[];
 }
 
 export interface AdminStatsDto {
@@ -501,6 +540,8 @@ export interface AdminPartnerDto {
   wallet: { balance: number; negativeLimit: number; isBlocked: boolean } | null;
   rating: number | null;
   ratingCount: number;
+  /** Drives for this fleet owner */
+  fleetOwner: { name: string; phone: string } | null;
 }
 
 export interface FareDto {

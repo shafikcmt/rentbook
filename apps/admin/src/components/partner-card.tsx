@@ -108,6 +108,12 @@ export function PartnerCard({
                 .map((r) => t(`partner.apply.${r as 'OWNER' | 'DRIVER'}`))
                 .join(' + ')}
             </span>
+            {partner.fleetOwner ? (
+              <span className="font-medium text-foreground">
+                {t('admin.fleetOf', { name: partner.fleetOwner.name })} ·{' '}
+                {localPhone(partner.fleetOwner.phone)}
+              </span>
+            ) : null}
             <span>
               {t('admin.joined')} {dateTime(partner.createdAt, locale)}
             </span>

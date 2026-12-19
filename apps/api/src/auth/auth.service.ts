@@ -128,6 +128,30 @@ export class AuthService {
     return { ...(await this.issueTokens(user.id)), isNew, me: await this.me(user.id) };
   }
 
+  /**
+   * Account for someone added by an admin or a fleet owner. They log in later with an OTP
+   * to this number, exactly like a self sign-up.
+   */
+  async findOrCreateByPhone(phone: string, name: string) {
+    const existing = await this.prisma.user.findUnique({
+      where: { phone },
+      include: { roles: { include: { role: true } } },
+    });
+    if (existing) return { user: existing, isNew: false };
+    const customerRole = await this.prisma.role.findUniqueOrThrow({ where: { name: 'CUSTOMER' } });
+    const user = await this.prisma.user.create({
+      data: {
+        phone,
+        name: name.trim(),
+        status: 'ACTIVE',
+        referralCode: await this.uniqueReferralCode(),
+        roles: { create: { roleId: customerRole.id } },
+      },
+      include: { roles: { include: { role: true } } },
+    });
+    return { user, isNew: true };
+  }
+
   private async uniqueReferralCode(): Promise<string> {
     for (;;) {
       const code = referralCode();

@@ -28,6 +28,8 @@ import { ArrowDownLeft, ArrowUpRight, BanknoteArrowUp, Info } from 'lucide-react
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
+import { FleetDriverCard } from '@/components/fleet';
+import { useProfile } from '@/components/partner-context';
 import { PartnerShell } from '@/components/partner-shell';
 
 function PaymentResult() {
@@ -331,12 +333,18 @@ function WalletView() {
   );
 }
 
+/** Fleet drivers have no money of their own here: the owner's wallet pays and earns. */
+function WalletOrOwner() {
+  const p = useProfile().data!;
+  return p.fleetOwner ? <FleetDriverCard owner={p.fleetOwner} /> : <WalletView />;
+}
+
 export default function WalletPage() {
   const t = useTranslations('partner');
   return (
     <PartnerShell title={t('wallet')}>
       <div className="mx-auto max-w-xl">
-        <WalletView />
+        <WalletOrOwner />
       </div>
     </PartnerShell>
   );

@@ -6,7 +6,7 @@ import { WalletService } from './wallet.service';
 type Tx = Prisma.TransactionClient;
 
 /**
- * Moves money in the driver's wallet once a trip is paid.
+ * Moves money in the driver's wallet once a trip is paid (the owner's wallet for fleet trips).
  * - Cash: driver keeps the cash, commission is debited, referral discount is refunded by RentBook.
  * - Online: the customer paid the merchant account, the driver is credited fare minus commission.
  * Call inside the same DB transaction that marks the trip PAID, exactly once per trip.
@@ -21,6 +21,7 @@ export class SettlementService {
       id: string;
       code: string;
       driverId: string | null;
+      vehicleId?: string | null;
       finalFare: number | null;
       estimatedFare: number | null;
       waitingCharge: number;
@@ -39,7 +40,11 @@ export class SettlementService {
       commissionPct,
       paymentMethod: method,
     });
-    const driverId = trip.driverId;
+    // Fleet trips are paid to (and charged from) the vehicle owner's wallet.
+    const vehicle = trip.vehicleId
+      ? await tx.vehicle.findUnique({ where: { id: trip.vehicleId }, select: { ownerId: true } })
+      : null;
+    const driverId = vehicle?.ownerId ?? trip.driverId;
     if (!driverId) return s;
 
     if (method === 'CASH') {

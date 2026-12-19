@@ -42,7 +42,7 @@ export default function HomeScreen() {
   const profile = useProfile();
   const p = profile.data!;
   const toggle = useAction();
-  const online = p.vehicles.some((v) => v.isOnline && v.status === 'ACTIVE');
+  const online = p.online;
   const blocked = !!p.wallet?.isBlocked;
   const trips = useApi<TripDto[]>('/partner/trips', { interval: 15_000 });
   const requests = useApi<TripDto[]>(online && !blocked ? '/partner/requests' : null, {
@@ -83,8 +83,12 @@ export default function HomeScreen() {
       {blocked ? (
         <Banner
           tone="danger"
-          title={m.partner.blockedWarning}
-          action={<Button title={m.partner.payDues} onPress={() => router.push('/wallet')} />}
+          title={p.fleetOwner ? m.fleet.ownerBlocked : m.partner.blockedWarning}
+          action={
+            p.fleetOwner ? undefined : (
+              <Button title={m.partner.payDues} onPress={() => router.push('/wallet')} />
+            )
+          }
         />
       ) : null}
 
@@ -136,11 +140,13 @@ export default function HomeScreen() {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Stat label={m.partner.todayTrips} value={num(p.today.trips)} />
         <Stat label={m.partner.todayEarnings} value={money(p.today.earnings)} />
-        <Stat
-          label={m.partner.walletBalance}
-          value={money(p.wallet?.balance ?? 0)}
-          danger={(p.wallet?.balance ?? 0) < 0}
-        />
+        {p.fleetOwner ? null : (
+          <Stat
+            label={m.partner.walletBalance}
+            value={money(p.wallet?.balance ?? 0)}
+            danger={(p.wallet?.balance ?? 0) < 0}
+          />
+        )}
       </View>
 
       {current ? (

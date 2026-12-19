@@ -31,7 +31,7 @@ function Dashboard() {
   const profile = useProfile();
   const p = profile.data!;
   const toggle = useAction();
-  const online = p.vehicles.some((v) => v.isOnline && v.status === 'ACTIVE');
+  const online = p.online;
   const blocked = !!p.wallet?.isBlocked;
 
   const trips = useApi<TripDto[]>('/partner/trips', { interval: 15_000 });
@@ -69,11 +69,13 @@ function Dashboard() {
       {blocked ? (
         <Alert
           variant="danger"
-          title={t('partner.blockedWarning')}
+          title={p.fleetOwner ? t('fleet.ownerBlocked') : t('partner.blockedWarning')}
           action={
-            <Button asChild>
-              <Link href="/wallet">{t('partner.payDues')}</Link>
-            </Button>
+            p.fleetOwner ? undefined : (
+              <Button asChild>
+                <Link href="/wallet">{t('partner.payDues')}</Link>
+              </Button>
+            )
           }
         />
       ) : null}
@@ -116,14 +118,16 @@ function Dashboard() {
           value={money(p.today.earnings, locale)}
           icon={<Banknote className="size-4" />}
         />
-        <Link href="/wallet">
-          <StatCard
-            label={t('partner.walletBalance')}
-            value={money(p.wallet?.balance ?? 0, locale)}
-            icon={<Wallet className="size-4" />}
-            className={(p.wallet?.balance ?? 0) < 0 ? 'text-red-700' : ''}
-          />
-        </Link>
+        {p.fleetOwner ? null : (
+          <Link href="/wallet">
+            <StatCard
+              label={t('partner.walletBalance')}
+              value={money(p.wallet?.balance ?? 0, locale)}
+              icon={<Wallet className="size-4" />}
+              className={(p.wallet?.balance ?? 0) < 0 ? 'text-red-700' : ''}
+            />
+          </Link>
+        )}
       </div>
 
       {current ? (

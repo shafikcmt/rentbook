@@ -12,8 +12,16 @@ import {
   type PayoutDto,
   type TripDto,
 } from '@rentbook/types';
-import type { Prisma, TripStatus, UserStatus, VehicleStatus } from '../generated/prisma/client';
+import type { AdminAddDriverDto } from './admin.dto';
+import type {
+  Prisma,
+  RoleName,
+  TripStatus,
+  UserStatus,
+  VehicleStatus,
+} from '../generated/prisma/client';
 import { toAdminPartner, toPerson, toTrip, toVehicle, tripInclude } from '../common/serializers';
+import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SmsService } from '../sms/sms.service';
@@ -23,6 +31,7 @@ const partnerInclude = {
   roles: { include: { role: true } },
   ownedVehicles: { orderBy: { createdAt: 'asc' } },
   wallet: true,
+  fleetOwner: { select: { name: true, phone: true } },
 } satisfies Prisma.UserInclude;
 
 @Injectable()
@@ -32,6 +41,7 @@ export class AdminService {
     private readonly wallet: WalletService,
     private readonly realtime: RealtimeGateway,
     private readonly sms: SmsService,
+    private readonly auth: AuthService,
   ) {}
 
   async stats(): Promise<AdminStatsDto> {
@@ -198,6 +208,69 @@ export class AdminService {
             { phone: { contains: q.trim() } },
           ],
         };
+  }
+
+  /**
+   * Add a driver/owner from the admin panel (field sign-ups). The admin has seen the papers,
+   * so the account and the vehicle are approved now. The driver logs in later with an OTP.
+   */
+  async addDriver(dto: AdminAddDriverDto) {
+    const phone = normalizeBdPhone(dto.phone);
+    if (!phone) throw new BadRequestException('Enter a valid Bangladeshi mobile number');
+    const regNo = dto.vehicle.registrationNumber.trim().toUpperCase();
+    if (await this.prisma.vehicle.findUnique({ where: { registrationNumber: regNo } }))
+      throw new BadRequestException('This vehicle is already registered');
+
+    const { user } = await this.auth.findOrCreateByPhone(phone, dto.name);
+    const current = user.roles.map((r) => r.role.name);
+    if (current.includes('SUPER_ADMIN') || current.includes('ADMIN'))
+      throw new BadRequestException('This number belongs to an admin');
+    if (user.fleetOwnerId) throw new BadRequestException('This driver works with a fleet owner');
+
+    const roleNames: RoleName[] = dto.drivesSelf ? ['OWNER', 'DRIVER'] : ['OWNER'];
+    const roles = await this.prisma.role.findMany({ where: { name: { in: roleNames } } });
+    const v = dto.vehicle;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          name: dto.name.trim(),
+          status: 'ACTIVE',
+          rejectReason: null,
+          ...(dto.nidNumber ? { nidNumber: dto.nidNumber } : {}),
+          ...(dto.licenseNumber?.trim() ? { licenseNumber: dto.licenseNumber.trim() } : {}),
+        },
+      });
+      for (const role of roles) {
+        await tx.userRole.upsert({
+          where: { userId_roleId: { userId: user.id, roleId: role.id } },
+          update: {},
+          create: { userId: user.id, roleId: role.id },
+        });
+      }
+      await tx.vehicle.create({
+        data: {
+          type: v.type,
+          status: 'ACTIVE',
+          registrationNumber: regNo,
+          brand: v.brand?.trim() || null,
+          model: v.model?.trim() || null,
+          color: v.color?.trim() || null,
+          seats: v.seats ?? null,
+          capacityKg: v.capacityKg ?? null,
+          photoUrls: v.photoUrls,
+          paperUrls: v.paperUrls,
+          ownerId: user.id,
+          driverId: dto.drivesSelf ? user.id : null,
+        },
+      });
+      await this.wallet.ensure(user.id, tx);
+    });
+    void this.sms.send(
+      phone,
+      'RentBook: your driver account is ready. Install the RentBook Driver app, log in with this number and go online.',
+    );
+    return this.partner(user.id);
   }
 
   /** Approve a partner and their waiting vehicles in one tap. */

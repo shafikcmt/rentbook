@@ -3,7 +3,14 @@
 import { useTranslations } from 'next-intl';
 import type { ApiError } from './api';
 
-const KNOWN = ['WALLET_BLOCKED', 'NOT_APPROVED', 'NO_ACTIVE_VEHICLE'] as const;
+const KNOWN = [
+  'WALLET_BLOCKED',
+  'NOT_APPROVED',
+  'NO_ACTIVE_VEHICLE',
+  'TOO_MANY_CANCELS',
+  'NO_BUSINESS_ACCOUNT',
+  'BUSINESS_LIMIT_REACHED',
+] as const;
 
 /** Human message for an API error, translated where we know the code. */
 export function useErrorText() {

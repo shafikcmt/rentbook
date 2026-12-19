@@ -1,8 +1,15 @@
 'use client';
 
 import { Button, Card, Field, Input } from '@rentbook/ui';
-import { api, localPhone, money, useAction, useAuth } from '@rentbook/ui/client';
-import { ChevronRight, Copy, Gift, LifeBuoy, LogOut, Share2 } from 'lucide-react';
+import {
+  api,
+  EmergencyContactCard,
+  localPhone,
+  money,
+  useAction,
+  useAuth,
+} from '@rentbook/ui/client';
+import { Building2, ChevronRight, Copy, Gift, LifeBuoy, LogOut, Share2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { RequireLogin } from '@/components/require-login';
@@ -98,6 +105,21 @@ function Account() {
           </Button>
         </Card>
       ) : null}
+      <EmergencyContactCard me={me} onSaved={() => void reload()} />
+      <Link href="/business">
+        <Card className="flex min-h-14 items-center gap-3 p-4">
+          <Building2 className="size-5 shrink-0 text-primary" />
+          <span className="flex-1">
+            <span className="block font-medium">
+              {me.business ? me.business.name : t('business.title')}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {me.business ? t(`business.status.${me.business.status}`) : t('business.subtitle')}
+            </span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Card>
+      </Link>
       <Link href="/support">
         <Card className="flex min-h-14 items-center gap-3 p-4 font-medium">
           <LifeBuoy className="size-5 text-primary" />

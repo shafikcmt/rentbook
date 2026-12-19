@@ -1,11 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import {
-  FRAUD_LIMITS,
-  isFarFrom,
-  isTooFast,
-  type FraudKind,
-  type LatLng,
-} from '@rentbook/types';
+import { FRAUD_LIMITS, isFarFrom, isTooFast, type FraudKind, type LatLng } from '@rentbook/types';
 import type { Redis } from 'ioredis';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS } from '../redis/redis.module';

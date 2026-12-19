@@ -124,7 +124,12 @@ export class BusinessService {
     if (!member) {
       const role = await this.prisma.role.findUniqueOrThrow({ where: { name: 'CUSTOMER' } });
       member = await this.prisma.user.create({
-        data: { phone, name: name.trim(), status: 'ACTIVE', roles: { create: { roleId: role.id } } },
+        data: {
+          phone,
+          name: name.trim(),
+          status: 'ACTIVE',
+          roles: { create: { roleId: role.id } },
+        },
       });
     }
     await this.prisma.user.update({ where: { id: member.id }, data: { businessId: b.id } });
@@ -187,8 +192,7 @@ export class BusinessService {
 
   async list(status?: string): Promise<BusinessDto[]> {
     const rows = await this.prisma.business.findMany({
-      where:
-        status === 'PENDING' || status === 'ACTIVE' || status === 'REJECTED' ? { status } : {},
+      where: status === 'PENDING' || status === 'ACTIVE' || status === 'REJECTED' ? { status } : {},
       orderBy: { updatedAt: 'desc' },
       take: 200,
       include: businessInclude,

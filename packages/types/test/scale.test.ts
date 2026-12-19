@@ -59,7 +59,10 @@ test('median and fixed route suggestion', () => {
     suggestFixedFare([1_200_000, 1_230_000, 1_260_000, 1_310_000, 1_500_000]),
     1_260_000,
   );
-  assert.equal(suggestFixedFare([1_234_000, 1_234_000, 1_234_000, 1_234_000, 1_234_000]), 1_235_000);
+  assert.equal(
+    suggestFixedFare([1_234_000, 1_234_000, 1_234_000, 1_234_000, 1_234_000]),
+    1_235_000,
+  );
 });
 
 test('flat route fare: one price, doubled for up-down', () => {

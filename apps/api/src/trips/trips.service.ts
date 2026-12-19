@@ -73,8 +73,7 @@ export class TripsService {
     });
     if (open >= 3)
       throw new BadRequestException('You already have 3 open requests. Cancel one first.');
-    if (await this.fraud.bookingPaused(user.id))
-      throw new BadRequestException('TOO_MANY_CANCELS');
+    if (await this.fraud.bookingPaused(user.id)) throw new BadRequestException('TOO_MANY_CANCELS');
 
     // Business monthly bill: only for members of an approved business under its limit.
     let businessId: string | null = null;

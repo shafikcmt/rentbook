@@ -9,7 +9,9 @@ import {
   money,
   number,
   RatingBadge,
+  SosButton,
   StarInput,
+  TripChatButton,
   TripStatusBadge,
   useAction,
   useErrorText,
@@ -220,6 +222,17 @@ export function TripActions({
               </a>
             </Button>
           </div>
+          {trip.customer && trip.status !== 'REQUESTED' && trip.status !== 'BIDDING' ? (
+            <div className="grid grid-cols-2 gap-2">
+              <TripChatButton
+                tripId={trip.id}
+                role="driver"
+                otherName={trip.customer.name || localPhone(trip.customer.phone)}
+                unread={trip.unreadMessages}
+              />
+              <SosButton tripId={trip.id} />
+            </div>
+          ) : null}
           {isRound && trip.status === 'IN_PROGRESS' ? (
             <Button
               variant="outline"

@@ -119,7 +119,11 @@ export class SafetyService {
       !!endedAt && Date.now() - endedAt.getTime() > SHARE_LINK_HOURS_AFTER_END * 3_600_000;
     const v = t.vehicle;
     const live =
-      !ended && v?.lat != null && v.lng != null && v.locationAt && ACTIVE_TRIP_STATUSES.includes(t.status)
+      !ended &&
+      v?.lat != null &&
+      v.lng != null &&
+      v.locationAt &&
+      ACTIVE_TRIP_STATUSES.includes(t.status)
         ? { lat: v.lat, lng: v.lng, at: v.locationAt.toISOString() }
         : null;
     return {
@@ -136,7 +140,12 @@ export class SafetyService {
       driverName: t.driver?.name ?? null,
       driverRating: t.driver?.ratingCount ? t.driver.ratingAvg : null,
       vehicle: v
-        ? { registrationNumber: v.registrationNumber, brand: v.brand, model: v.model, color: v.color }
+        ? {
+            registrationNumber: v.registrationNumber,
+            brand: v.brand,
+            model: v.model,
+            color: v.color,
+          }
         : null,
       driverLocation: live,
       startedAt: t.startedAt?.toISOString() ?? null,
@@ -177,7 +186,8 @@ export class SafetyService {
     const link = this.shareUrl(token);
 
     // On-call team first.
-    const onCall = (await this.settings.get('safety_phone')) || (await this.settings.get('support_phone'));
+    const onCall =
+      (await this.settings.get('safety_phone')) || (await this.settings.get('support_phone'));
     if (onCall) {
       void this.sms.send(
         onCall,

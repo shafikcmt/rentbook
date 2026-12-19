@@ -110,7 +110,9 @@ export class AdminService {
       include: {
         wallet: {
           include: {
-            user: { select: { id: true, name: true, phone: true, ratingAvg: true, ratingCount: true } },
+            user: {
+              select: { id: true, name: true, phone: true, ratingAvg: true, ratingCount: true },
+            },
           },
         },
       },

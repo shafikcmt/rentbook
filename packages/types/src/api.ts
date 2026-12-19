@@ -248,7 +248,12 @@ export interface SharedTripDto {
   customerName: string;
   driverName: string | null;
   driverRating: number | null;
-  vehicle: { registrationNumber: string; brand: string | null; model: string | null; color: string | null } | null;
+  vehicle: {
+    registrationNumber: string;
+    brand: string | null;
+    model: string | null;
+    color: string | null;
+  } | null;
   driverLocation: LatLngAt | null;
   startedAt: string | null;
   completedAt: string | null;
@@ -278,7 +283,13 @@ export interface AdminSosDto {
   createdAt: string;
   resolvedAt: string | null;
   user: PersonDto;
-  trip: { id: string; code: string; status: TripStatus; pickupAddress: string; dropAddress: string };
+  trip: {
+    id: string;
+    code: string;
+    status: TripStatus;
+    pickupAddress: string;
+    dropAddress: string;
+  };
   otherParty: PersonDto | null;
 }
 

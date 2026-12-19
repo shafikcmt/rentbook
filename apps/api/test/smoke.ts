@@ -367,7 +367,10 @@ async function main() {
   assert.equal(chat.messages[0].mine, false);
   assert.equal(chat.messages[0].senderRole, 'customer');
   await call('POST', `/chat/${active.id}`, driver.accessToken, { body: 'আসছি, ২ মিনিট' });
-  assert.equal((await call('GET', `/partner/trips/${active.id}`, driver.accessToken)).unreadMessages, 0);
+  assert.equal(
+    (await call('GET', `/partner/trips/${active.id}`, driver.accessToken)).unreadMessages,
+    0,
+  );
   await assert.rejects(call('GET', `/chat/${active.id}`, custA.accessToken), /403/);
 
   const share = await call('POST', `/trips/${active.id}/share`, cust.accessToken);
@@ -406,7 +409,9 @@ async function main() {
   );
 
   // Nagad pays the trip
-  const nagad = await call('POST', `/trips/${active.id}/pay`, cust.accessToken, { method: 'nagad' });
+  const nagad = await call('POST', `/trips/${active.id}/pay`, cust.accessToken, {
+    method: 'nagad',
+  });
   assert.equal(nagad.gateway, 'nagad');
   assert.match(nagad.url, /\/payments\/nagad\/mock/);
   const nagadCb = await callback('nagad', new URL(nagad.url).searchParams.get('paymentID') ?? '');
@@ -530,7 +535,10 @@ async function main() {
   await call('POST', `/admin/businesses/${biz.id}/mark-paid`, admin.accessToken, {
     month: statement.month,
   });
-  assert.equal((await call('GET', `/trips/${bizTrip.id}`, member.accessToken)).paymentStatus, 'PAID');
+  assert.equal(
+    (await call('GET', `/trips/${bizTrip.id}`, member.accessToken)).paymentStatus,
+    'PAID',
+  );
 
   // Route insights: bid history on a long route → suggested fixed fare → one tap to fix
   const ctg = { dropAddress: 'GEC, Chattogram', dropLat: 22.3593, dropLng: 91.8215 };

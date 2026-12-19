@@ -1,13 +1,4 @@
-import {
-  All,
-  Controller,
-  Get,
-  Header,
-  NotFoundException,
-  Param,
-  Req,
-  Res,
-} from '@nestjs/common';
+import { All, Controller, Get, Header, NotFoundException, Param, Req, Res } from '@nestjs/common';
 import type { PaymentGateway } from '@rentbook/types';
 import type { Request, Response } from 'express';
 import { PaymentsService } from './payments.service';

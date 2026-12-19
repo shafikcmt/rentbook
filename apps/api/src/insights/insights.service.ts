@@ -34,7 +34,13 @@ export class InsightsService {
         toArea: { not: null },
         createdAt: { gte: new Date(Date.now() - 90 * DAY) },
       },
-      select: { vehicleType: true, fromArea: true, toArea: true, finalFare: true, distanceKm: true },
+      select: {
+        vehicleType: true,
+        fromArea: true,
+        toArea: true,
+        finalFare: true,
+        distanceKm: true,
+      },
       take: 20_000,
     });
     const groups = new Map<
@@ -82,7 +88,12 @@ export class InsightsService {
    * Make a popular long route fixed-price: one flat fare (doubled for up-down),
    * keeping the general fare's commission and waiting charge.
    */
-  async fixRoute(input: { vehicleType: VehicleType; fromArea: string; toArea: string; fare: number }) {
+  async fixRoute(input: {
+    vehicleType: VehicleType;
+    fromArea: string;
+    toArea: string;
+    fare: number;
+  }) {
     const general = await this.prisma.fare.findFirst({
       where: { vehicleType: input.vehicleType, fromArea: null, isActive: true },
       orderBy: { updatedAt: 'desc' },
@@ -229,7 +240,10 @@ export class InsightsService {
         .sort((a, b) => b.trips - a.trips)
         .slice(0, 8),
       byPayment: [...payments.entries()]
-        .map(([method, v]) => ({ method: method as AdminAnalyticsDto['byPayment'][number]['method'], ...v }))
+        .map(([method, v]) => ({
+          method: method as AdminAnalyticsDto['byPayment'][number]['method'],
+          ...v,
+        }))
         .sort((a, b) => b.trips - a.trips),
     };
   }

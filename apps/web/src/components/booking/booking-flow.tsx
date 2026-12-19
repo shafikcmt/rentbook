@@ -3,6 +3,7 @@
 import {
   VehicleType,
   type MeDto,
+  type NearbyDto,
   type QuoteDto,
   type TripDto,
   type TripType,
@@ -14,6 +15,7 @@ import {
   money,
   number,
   useAction,
+  useApi,
   useAuth,
   useErrorText,
 } from '@rentbook/ui/client';
@@ -21,11 +23,13 @@ import {
   ArrowLeft,
   ArrowRight,
   Banknote,
+  Building2,
   CalendarClock,
   Gavel,
   Gift,
   MapPin,
   Navigation,
+  ShieldCheck,
   Timer,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -71,7 +75,11 @@ export function BookingFlow({
   const [scheduledAt, setScheduledAt] = useState('');
   const [waitHours, setWaitHours] = useState(2);
   const [note, setNote] = useState('');
-  const [payMethod, setPayMethod] = useState<'CASH' | 'ONLINE'>('CASH');
+  const [payMethod, setPayMethod] = useState<'CASH' | 'ONLINE' | 'INVOICE'>('CASH');
+  const business = me?.business?.canInvoice ? me.business : null;
+  const nearby = useApi<NearbyDto>(
+    pickup ? `/nearby?vehicleType=${vehicle}&lat=${pickup.lat}&lng=${pickup.lng}` : null,
+  );
   const [quoted, setQuoted] = useState<{ key: string; quote: QuoteDto } | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const quoteAction = useAction();
@@ -359,12 +367,38 @@ export function BookingFlow({
             </div>
           </div>
 
+          {nearby.data ? (
+            <div className="flex items-center gap-2 rounded-xl bg-secondary px-3 py-2 text-sm text-secondary-foreground">
+              <span className="relative flex size-2.5 shrink-0">
+                {nearby.data.count ? (
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" />
+                ) : null}
+                <span
+                  className={cn(
+                    'relative inline-flex size-2.5 rounded-full',
+                    nearby.data.count ? 'bg-primary' : 'bg-muted-foreground',
+                  )}
+                />
+              </span>
+              {nearby.data.count
+                ? t('nearby.found', {
+                    count: number(nearby.data.count, locale),
+                    minutes: number(nearby.data.etaMinutes ?? 0, locale),
+                  })
+                : t('nearby.none')}
+            </div>
+          ) : null}
+
           {quote.pricingMode === 'FIXED' ? (
             <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
               <div className="text-sm font-medium text-primary">{t('booking.fixedFare')}</div>
               <div className="mt-1 text-3xl font-bold tracking-tight">
                 {money(quote.fare, locale)}
               </div>
+              <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+                <ShieldCheck className="mt-px size-3.5 shrink-0 text-primary" />
+                {t('nearby.noSurge')}
+              </p>
             </div>
           ) : (
             <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
@@ -415,7 +449,11 @@ export function BookingFlow({
             <div className="flex items-center justify-between border-t border-border pt-3">
               <span className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Banknote className="size-4" />
-                {payMethod === 'ONLINE' ? t('booking.payOnline') : t('booking.payCash')}
+                {payMethod === 'INVOICE' && business
+                  ? t('pay.invoiceHint', { name: business.name })
+                  : payMethod === 'ONLINE'
+                    ? t('booking.payOnline')
+                    : t('booking.payCash')}
               </span>
               <span className="text-lg font-bold">
                 {t('booking.youPay')} {money(Math.max(0, total - discount), locale)}
@@ -451,6 +489,24 @@ export function BookingFlow({
                     </span>
                   ),
                 },
+                ...(business
+                  ? [
+                      {
+                        value: 'INVOICE' as const,
+                        label: (
+                          <span className="flex flex-col leading-tight">
+                            <span className="flex items-center justify-center gap-1">
+                              <Building2 className="size-3.5" />
+                              {t('pay.invoice')}
+                            </span>
+                            <span className="truncate text-[11px] font-normal opacity-70">
+                              {business.name}
+                            </span>
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
               ]}
             />
           </div>

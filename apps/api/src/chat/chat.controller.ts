@@ -15,7 +15,11 @@ export class ChatController {
   }
 
   @Post(':tripId')
-  send(@CurrentUser() user: AuthUser, @Param('tripId') tripId: string, @Body() dto: SendMessageDto) {
+  send(
+    @CurrentUser() user: AuthUser,
+    @Param('tripId') tripId: string,
+    @Body() dto: SendMessageDto,
+  ) {
     return this.chat.send(user.id, tripId, dto.body);
   }
 }

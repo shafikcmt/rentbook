@@ -741,7 +741,10 @@ export class PartnerService {
   // ---------------------------------------------------------------- reports
 
   /** Earnings report for today, the last 7 days or the last 30 days (Bangladesh time). */
-  async report(userId: string, period: 'today' | 'week' | 'month' = 'week'): Promise<EarningsReportDto> {
+  async report(
+    userId: string,
+    period: 'today' | 'week' | 'month' = 'week',
+  ): Promise<EarningsReportDto> {
     const DAY = 86_400_000;
     const BD = 6 * 3_600_000;
     const bdToday = Math.floor((Date.now() + BD) / DAY) * DAY - BD; // start of today in Dhaka

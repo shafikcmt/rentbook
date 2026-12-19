@@ -248,7 +248,9 @@ export function toMe(
     firstRideDiscount,
     referralDiscount,
     emergencyContact:
-      u.emergencyName && u.emergencyPhone ? { name: u.emergencyName, phone: u.emergencyPhone } : null,
+      u.emergencyName && u.emergencyPhone
+        ? { name: u.emergencyName, phone: u.emergencyPhone }
+        : null,
     business,
   };
 }

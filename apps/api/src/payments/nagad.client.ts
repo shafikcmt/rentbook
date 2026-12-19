@@ -135,7 +135,11 @@ export class NagadClient implements PaymentGatewayClient {
         signal: AbortSignal.timeout(20_000),
       },
     );
-    const doneData = (await done.json()) as { status?: string; callBackUrl?: string; message?: string };
+    const doneData = (await done.json()) as {
+      status?: string;
+      callBackUrl?: string;
+      message?: string;
+    };
     if (doneData.status !== 'Success' || !doneData.callBackUrl) {
       throw new Error(`Nagad complete failed: ${doneData.message ?? doneData.status}`);
     }
@@ -145,10 +149,13 @@ export class NagadClient implements PaymentGatewayClient {
   async execute(paymentID: string, expectedAmount: number): Promise<GatewayExecuteResult> {
     if (this.isMock) return { ok: true, trxID: `MOCKNGD${Date.now()}`, amount: expectedAmount };
     try {
-      const res = await fetch(`${this.base}/api/dfs/verify/payment/${encodeURIComponent(paymentID)}`, {
-        headers: this.headers(),
-        signal: AbortSignal.timeout(20_000),
-      });
+      const res = await fetch(
+        `${this.base}/api/dfs/verify/payment/${encodeURIComponent(paymentID)}`,
+        {
+          headers: this.headers(),
+          signal: AbortSignal.timeout(20_000),
+        },
+      );
       const data = (await res.json()) as {
         status?: string;
         amount?: string;

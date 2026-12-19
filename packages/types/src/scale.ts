@@ -101,11 +101,7 @@ export function availableForPayout(balance: number, pendingPayouts: number): num
   return Math.max(0, balance - Math.abs(pendingPayouts));
 }
 
-export function canRequestPayout(
-  amount: number,
-  balance: number,
-  pendingPayouts: number,
-): boolean {
+export function canRequestPayout(amount: number, balance: number, pendingPayouts: number): boolean {
   return (
     Number.isInteger(amount) &&
     amount >= MIN_PAYOUT &&
@@ -179,7 +175,11 @@ export function isFarFrom(
 }
 
 /** Trip finished faster than physically possible for its distance. */
-export function isTooFast(distanceKm: number | null, startedAt: Date | null, endedAt: Date): boolean {
+export function isTooFast(
+  distanceKm: number | null,
+  startedAt: Date | null,
+  endedAt: Date,
+): boolean {
   if (!distanceKm || distanceKm <= 3 || !startedAt) return false;
   const hours = (endedAt.getTime() - startedAt.getTime()) / 3_600_000;
   if (hours <= 0) return true;
@@ -193,4 +193,9 @@ export const EMERGENCY_NUMBER = '999';
 export const SHARE_LINK_HOURS_AFTER_END = 1;
 
 /** Trip statuses where the customer and driver can chat. */
-export const CHAT_OPEN_STATUSES = ['ACCEPTED', 'DRIVER_ARRIVING', 'IN_PROGRESS', 'WAITING'] as const;
+export const CHAT_OPEN_STATUSES = [
+  'ACCEPTED',
+  'DRIVER_ARRIVING',
+  'IN_PROGRESS',
+  'WAITING',
+] as const;

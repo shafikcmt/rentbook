@@ -71,6 +71,9 @@ export function RequestCard({
             <span>{trip.dropAddress}</span>
           </div>
           <div className="flex flex-wrap gap-1.5 pt-1">
+            {trip.awayKm != null ? (
+              <Badge>{t('nearby.away', { km: number(trip.awayKm, locale) })}</Badge>
+            ) : null}
             {trip.distanceKm ? (
               <Badge variant="muted">
                 {number(trip.distanceKm, locale)} {t('common.km')}

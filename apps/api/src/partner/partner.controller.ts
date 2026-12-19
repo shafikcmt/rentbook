@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { type AuthUser, AuthGuard, CurrentUser, PARTNER_ROLES, Roles } from '../common/auth.guard';
 import { PaymentsService } from '../payments/payments.service';
@@ -8,6 +8,8 @@ import { RateDto } from '../ratings/ratings.dto';
 import {
   ApplyDto,
   BidDto,
+  FleetAssignDto,
+  FleetDriverInputDto,
   LocationDto,
   OnlineDto,
   PayDuesDto,
@@ -16,6 +18,7 @@ import {
   StatusDto,
   VehicleInputDto,
 } from './partner.dto';
+import { FleetService } from './fleet.service';
 import { PartnerService } from './partner.service';
 
 @Controller('partner')
@@ -25,6 +28,7 @@ export class PartnerController {
     private readonly partner: PartnerService,
     private readonly wallet: WalletService,
     private readonly payments: PaymentsService,
+    private readonly fleetService: FleetService,
   ) {}
 
   /** Any logged-in user can apply to become an owner/driver. */
@@ -154,5 +158,35 @@ export class PartnerController {
   @Roles(...PARTNER_ROLES)
   report(@CurrentUser() user: AuthUser, @Query() q: ReportQueryDto) {
     return this.partner.report(user.id, q.period ?? 'week');
+  }
+
+  // ---------------------------------------------------------------- fleet (owners)
+
+  @Get('fleet')
+  @Roles('OWNER')
+  fleet(@CurrentUser() user: AuthUser) {
+    return this.fleetService.fleet(user);
+  }
+
+  @Post('fleet/drivers')
+  @Roles('OWNER')
+  inviteDriver(@CurrentUser() user: AuthUser, @Body() dto: FleetDriverInputDto) {
+    return this.fleetService.invite(user, dto);
+  }
+
+  @Delete('fleet/drivers/:id')
+  @Roles('OWNER')
+  removeDriver(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.fleetService.remove(user, id);
+  }
+
+  @Post('fleet/vehicles/:id/driver')
+  @Roles('OWNER')
+  assignDriver(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: FleetAssignDto,
+  ) {
+    return this.fleetService.assign(user, id, dto.driverId ?? null);
   }
 }

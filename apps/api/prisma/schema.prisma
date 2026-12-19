@@ -157,6 +157,11 @@ model User {
   chatMessages    ChatMessage[]
   sosAlerts       SosAlert[]
   fraudFlags      FraudFlag[]
+  // Fleet: a driver who drives an owner's vehicles. The owner's wallet pays commission
+  // and receives online earnings for these trips.
+  fleetOwnerId    String?
+  fleetOwner      User?            @relation("FleetDrivers", fields: [fleetOwnerId], references: [id])
+  fleetDrivers    User[]           @relation("FleetDrivers")
 
   ownedVehicles  Vehicle[] @relation("VehicleOwner")
   drivenVehicles Vehicle[] @relation("VehicleDriver")
@@ -167,6 +172,8 @@ model User {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([fleetOwnerId])
 }
 
 model UserRole {

@@ -17,6 +17,7 @@ import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Text, View } from 'react-native';
 import { stopBackgroundLocation } from '@/location';
+import { FleetDriverCard } from '@/fleet';
 import { useProfile } from '@/profile';
 
 export default function AccountScreen() {
@@ -27,6 +28,10 @@ export default function AccountScreen() {
   return (
     <Screen>
       <Title sub={p.me.phone.replace('+88', '')}>{p.me.name}</Title>
+      {p.fleetOwner ? <FleetDriverCard owner={p.fleetOwner} /> : null}
+      {p.me.roles.includes('OWNER') ? (
+        <Button title={`👥 ${m.fleet.open}`} onPress={() => router.push('/fleet')} />
+      ) : null}
       <Text style={{ fontSize: 17, fontWeight: '700' }}>{m.partner.vehicles}</Text>
       {p.vehicles.map((v) => (
         <Card key={v.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -45,13 +50,15 @@ export default function AccountScreen() {
           />
         </Card>
       ))}
-      <Button
-        variant="outline"
-        title={m.driver.manageOnWeb}
-        onPress={() =>
-          void WebBrowser.openBrowserAsync(`${config().partnerUrl}/${locale}/vehicles`)
-        }
-      />
+      {p.fleetOwner ? null : (
+        <Button
+          variant="outline"
+          title={m.driver.manageOnWeb}
+          onPress={() =>
+            void WebBrowser.openBrowserAsync(`${config().partnerUrl}/${locale}/vehicles`)
+          }
+        />
+      )}
       <Card>
         <Field label={m.common.language}>
           <Segmented

@@ -17,6 +17,7 @@ import {
   calculateWaitingCharge,
   canDriverMoveTo,
   formatTaka,
+  isWalletOverLimit,
   localBdPhone,
   type PartnerProfileDto,
   type TripDto,
@@ -67,8 +68,16 @@ export class PartnerService {
         ownedVehicles: { orderBy: { createdAt: 'asc' } },
         drivenVehicles: true,
         wallet: true,
+        fleetOwner: { select: { id: true, name: true, phone: true } },
       },
     });
+    const working = await this.workingVehicle(userId);
+    // Fleet drivers work on the owner's wallet: show its dues and block state.
+    const payeeId = working?.ownerId ?? userId;
+    const wallet =
+      payeeId === userId
+        ? user.wallet
+        : await this.prisma.wallet.findUnique({ where: { userId: payeeId } });
     const vehicles = [
       ...user.ownedVehicles,
       ...user.drivenVehicles.filter((v) => v.ownerId !== userId),
@@ -88,14 +97,23 @@ export class PartnerService {
       licensePhotoUrl: user.licensePhotoUrl,
       rejectReason: user.rejectReason,
       vehicles: vehicles.map(toVehicle),
-      wallet: user.wallet
-        ? {
-            balance: user.wallet.balance,
-            negativeLimit: user.wallet.negativeLimit,
-            isBlocked: user.wallet.isBlocked,
-            due: Math.max(0, -user.wallet.balance),
-          }
-        : null,
+      wallet: !wallet
+        ? null
+        : payeeId === userId
+          ? {
+              balance: wallet.balance,
+              negativeLimit: wallet.negativeLimit,
+              isBlocked: wallet.isBlocked,
+              due: Math.max(0, -wallet.balance),
+            }
+          : // Fleet driver: only whether the owner's dues stop new trips, not the owner's money.
+            {
+              balance: 0,
+              negativeLimit: wallet.negativeLimit,
+              isBlocked:
+                wallet.isBlocked || isWalletOverLimit(wallet.balance, wallet.negativeLimit),
+              due: 0,
+            },
       today: {
         trips: today._count._all,
         earnings:
@@ -103,6 +121,10 @@ export class PartnerService {
           (today._sum.waitingCharge ?? 0) -
           (today._sum.commission ?? 0),
       },
+      online: !!working?.isOnline,
+      fleetOwner: user.fleetOwner
+        ? { name: user.fleetOwner.name, phone: user.fleetOwner.phone }
+        : null,
     };
   }
 
@@ -192,10 +214,14 @@ export class PartnerService {
     return this.profile(userId);
   }
 
-  /** The vehicle this partner works with right now (approved, driven by them or owned). */
-  private async workingVehicle(userId: string) {
+  /** The vehicle this partner works with right now (approved, driven by them or owned and free). */
+  async workingVehicle(userId: string) {
+    // My own vehicles count unless the owner (me) gave them to a fleet driver.
     const vehicles = await this.prisma.vehicle.findMany({
-      where: { status: 'ACTIVE', OR: [{ driverId: userId }, { ownerId: userId }] },
+      where: {
+        status: 'ACTIVE',
+        OR: [{ driverId: userId }, { ownerId: userId, driverId: null }],
+      },
       orderBy: [{ isOnline: 'desc' }, { updatedAt: 'desc' }],
     });
     return vehicles.find((v) => v.driverId === userId) ?? vehicles[0] ?? null;
@@ -210,7 +236,7 @@ export class PartnerService {
 
   async setOnline(user: AuthUser, online: boolean, lat?: number, lng?: number) {
     const vehicle = await this.assertApproved(user);
-    if (online) await this.wallet.assertCanTakeTrips(user.id);
+    if (online) await this.wallet.assertCanTakeTrips(vehicle.ownerId);
     await this.prisma.vehicle.update({ where: { id: vehicle.id }, data: { isOnline: online } });
     if (lat !== undefined && lng !== undefined) await this.saveLocation(vehicle.id, lat, lng);
     return { online, vehicleId: vehicle.id };
@@ -300,7 +326,7 @@ export class PartnerService {
   /** Accept a fixed-fare request. First driver wins. */
   async accept(user: AuthUser, tripId: string): Promise<TripDto> {
     const vehicle = await this.assertApproved(user);
-    await this.wallet.assertCanTakeTrips(user.id);
+    await this.wallet.assertCanTakeTrips(vehicle.ownerId);
     const trip = await this.prisma.trip.findUnique({ where: { id: tripId } });
     if (!trip || trip.vehicleType !== vehicle.type) throw new NotFoundException('Trip not found');
     if (trip.pricingMode !== 'FIXED') throw new BadRequestException('This trip takes bids');
@@ -349,7 +375,7 @@ export class PartnerService {
   /** Place or update a bid. Always inside the trip's admin-capped range. */
   async bid(user: AuthUser, tripId: string, amount: number, message?: string) {
     const vehicle = await this.assertApproved(user);
-    await this.wallet.assertCanTakeTrips(user.id);
+    await this.wallet.assertCanTakeTrips(vehicle.ownerId);
     const trip = await this.prisma.trip.findUnique({ where: { id: tripId } });
     if (!trip || trip.vehicleType !== vehicle.type) throw new NotFoundException('Trip not found');
     if (trip.status !== 'BIDDING') throw new BadRequestException('Bids are closed for this trip');

@@ -19,6 +19,7 @@ import { ResolveDto } from '../safety/safety.dto';
 import { SafetyService } from '../safety/safety.service';
 import {
   AdjustDto,
+  AdminAddDriverDto,
   AssignDto,
   CancelDto,
   FixRouteDto,
@@ -51,6 +52,12 @@ export class AdminController {
   @Get('partners')
   partners(@Query('status') status?: string, @Query('q') q?: string) {
     return this.admin.partners({ status, q });
+  }
+
+  /** Field sign-up: create an approved driver with their vehicle. */
+  @Post('partners')
+  addDriver(@Body() dto: AdminAddDriverDto) {
+    return this.admin.addDriver(dto);
   }
 
   @Post('partners/:id/approve')

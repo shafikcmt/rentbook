@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -6,10 +7,13 @@ import {
   IsString,
   Length,
   Max,
+  Matches,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { VehicleType } from '@rentbook/types';
+import { VehicleInputDto } from '../partner/partner.dto';
 
 export class RejectDto {
   @IsString() @MaxLength(200) reason: string;
@@ -54,4 +58,18 @@ export class FixRouteDto {
   @IsString() @Length(2, 60) toArea: string;
   /** Flat fare, poisha */
   @IsInt() @Min(10_000) @Max(100_000_000) fare: number;
+}
+
+/** Admin signs up a driver in the field: account and vehicle are approved right away. */
+export class AdminAddDriverDto {
+  @IsString() @Length(2, 60) name: string;
+  @IsString() @Matches(/^(\+?88)?01[3-9]\d{8}$/) phone: string;
+  @IsOptional() @IsString() @Matches(/^\d{10,17}$/) nidNumber?: string;
+  @IsOptional() @IsString() @MaxLength(30) licenseNumber?: string;
+  /** false = owner only, someone else drives */
+  @IsBoolean() drivesSelf: boolean;
+
+  @ValidateNested()
+  @Type(() => VehicleInputDto)
+  vehicle: VehicleInputDto;
 }

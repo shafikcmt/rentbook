@@ -615,7 +615,123 @@ async function main() {
   assert.ok(analytics.totals.completed >= 5 && analytics.totals.commission > 0);
   assert.ok(analytics.byVehicle.length >= 1);
 
-  console.log('✔ Phase 1 + 2 + 3 smoke test passed');
+  await fleetSmoke(admin.accessToken, pickup, drop);
+
+  console.log('✔ Phase 1 + 2 + 3 + fleet smoke test passed');
+}
+
+/**
+ * Admin adds an approved driver in the field; that owner builds a fleet: invites a driver,
+ * gives them a vehicle, and the trip's commission lands on the owner's wallet.
+ */
+async function fleetSmoke(
+  adminToken: string,
+  pickup: { pickupAddress: string; pickupLat: number; pickupLng: number },
+  drop: { dropAddress: string; dropLat: number; dropLng: number },
+) {
+  const ownerPhone = `016${rand()}`;
+  const regNo = `DHAKA METRO-NA ${rand().slice(0, 2)}-${rand().slice(0, 4)}`;
+  const added = await call('POST', '/admin/partners', adminToken, {
+    name: 'Fleet Owner',
+    phone: ownerPhone,
+    drivesSelf: true,
+    licenseNumber: 'DK999',
+    vehicle: { type: 'PICKUP', registrationNumber: regNo, photoUrls: [], paperUrls: [] },
+  });
+  assert.equal(added.status, 'ACTIVE');
+  assert.equal(added.vehicles[0].status, 'ACTIVE');
+  await assert.rejects(
+    call('POST', '/admin/partners', adminToken, {
+      name: 'Dup',
+      phone: `016${rand()}`,
+      drivesSelf: true,
+      vehicle: { type: 'PICKUP', registrationNumber: regNo, photoUrls: [], paperUrls: [] },
+    }),
+    /already registered/,
+  );
+
+  // The owner logs in with OTP and is already approved
+  const owner = await login(ownerPhone, '');
+  let profile = await call('GET', '/partner/profile', owner.accessToken);
+  assert.equal(profile.me.status, 'ACTIVE');
+  const vehicleId = profile.vehicles[0].id as string;
+
+  // Invite a driver by mobile number; the admin checks the licence
+  const driverPhone = `013${rand()}`;
+  let fleet = await call('POST', '/partner/fleet/drivers', owner.accessToken, {
+    name: 'Fleet Driver',
+    phone: driverPhone,
+    licenseNumber: 'DK777',
+  });
+  const fd = fleet.drivers.find((d: { isMe: boolean }) => !d.isMe);
+  assert.ok(fd && fd.status === 'PENDING_VERIFICATION', 'invited driver waits for approval');
+  const pending = await call('GET', '/admin/partners?status=PENDING', adminToken);
+  const listed = pending.find((p: { id: string }) => p.id === fd.id);
+  assert.equal(listed?.fleetOwner?.name, 'Fleet Owner');
+  await call('POST', `/admin/partners/${fd.id}/approve`, adminToken);
+
+  // Owner gives the pickup to the driver; the owner can no longer go online on it
+  fleet = await call('POST', `/partner/fleet/vehicles/${vehicleId}/driver`, owner.accessToken, {
+    driverId: fd.id,
+  });
+  assert.equal(fleet.vehicles[0].driver.id, fd.id);
+  await assert.rejects(
+    call('POST', '/partner/online', owner.accessToken, { online: true }),
+    /NO_ACTIVE_VEHICLE/,
+  );
+
+  const driver = await login(driverPhone, '');
+  profile = await call('GET', '/partner/profile', driver.accessToken);
+  assert.equal(profile.fleetOwner?.name, 'Fleet Owner');
+  assert.equal(profile.vehicles[0].id, vehicleId);
+  await call('POST', '/partner/online', driver.accessToken, {
+    online: true,
+    lat: 23.81,
+    lng: 90.37,
+  });
+  profile = await call('GET', '/partner/profile', driver.accessToken);
+  assert.equal(profile.online, true);
+
+  // A customer books; the fleet driver does the trip (cash)
+  const cust = await login(`014${rand()}`, 'Fleet Customer');
+  const trip = await call('POST', '/trips', cust.accessToken, {
+    vehicleType: 'PICKUP',
+    tripType: 'ONE_WAY',
+    ...pickup,
+    ...drop,
+  });
+  await call('POST', `/partner/requests/${trip.id}/accept`, driver.accessToken);
+  // Busy vehicle cannot change hands mid-trip
+  await assert.rejects(
+    call('POST', `/partner/fleet/vehicles/${vehicleId}/driver`, owner.accessToken, {
+      driverId: null,
+    }),
+    /current trip/,
+  );
+  for (const status of ['DRIVER_ARRIVING', 'IN_PROGRESS', 'COMPLETED']) {
+    await call('POST', `/partner/trips/${trip.id}/status`, driver.accessToken, { status });
+  }
+  const done = await call('GET', `/trips/${trip.id}`, cust.accessToken);
+  assert.ok(done.commission > 0);
+
+  // Commission is charged to the owner's wallet, not the driver's
+  const ownerWallet = await call('GET', '/partner/wallet', owner.accessToken);
+  assert.equal(ownerWallet.balance, -done.commission);
+  const driverWallet = await call('GET', '/partner/wallet', driver.accessToken);
+  assert.equal(driverWallet.balance, 0);
+
+  // Per-vehicle and per-driver numbers
+  fleet = await call('GET', '/partner/fleet', owner.accessToken);
+  const net = done.finalFare + done.waitingCharge - done.commission;
+  assert.deepEqual(fleet.vehicles[0].today, { trips: 1, earnings: net });
+  const row = fleet.drivers.find((d: { id: string }) => d.id === fd.id);
+  assert.deepEqual(row.month, { trips: 1, earnings: net });
+  assert.equal(fleet.recentTrips[0].id, trip.id);
+
+  // Remove the driver: the vehicle is free again for the owner
+  fleet = await call('DELETE', `/partner/fleet/drivers/${fd.id}`, owner.accessToken);
+  assert.equal(fleet.vehicles[0].driver, null);
+  await call('POST', '/partner/online', owner.accessToken, { online: false });
 }
 
 main().catch((error) => {

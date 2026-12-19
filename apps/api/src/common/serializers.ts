@@ -256,7 +256,12 @@ export function toMe(
 }
 
 type PartnerRow = Prisma.UserGetPayload<{
-  include: { roles: { include: { role: true } }; ownedVehicles: true; wallet: true };
+  include: {
+    roles: { include: { role: true } };
+    ownedVehicles: true;
+    wallet: true;
+    fleetOwner: { select: { name: true; phone: true } };
+  };
 }>;
 
 export function toAdminPartner(u: PartnerRow): AdminPartnerDto {
@@ -275,6 +280,7 @@ export function toAdminPartner(u: PartnerRow): AdminPartnerDto {
     vehicles: u.ownedVehicles.map(toVehicle),
     rating: u.ratingCount ? u.ratingAvg : null,
     ratingCount: u.ratingCount,
+    fleetOwner: u.fleetOwner,
     wallet: u.wallet
       ? {
           balance: u.wallet.balance,

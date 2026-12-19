@@ -1,6 +1,6 @@
 'use client';
 
-import type { BidDto, TripDto } from '@rentbook/types';
+import { priceFairness, type BidDto, type PaymentGateway, type TripDto } from '@rentbook/types';
 import {
   Alert,
   Badge,
@@ -18,8 +18,13 @@ import {
   localPhone,
   money,
   number,
+  PayMethodPicker,
   RatingBadge,
+  ShareTripButton,
+  SosButton,
   StarInput,
+  TripChatButton,
+  gatewayColor,
   useAction,
   useApi,
   useErrorText,
@@ -27,11 +32,12 @@ import {
 import type { OnlinePaymentStart } from '@rentbook/types';
 import {
   ArrowLeft,
+  Building2,
   Check,
+  FileText,
   Gavel,
   LifeBuoy,
   MapPin,
-  Smartphone,
   Star,
   Navigation,
   Phone,
@@ -88,9 +94,27 @@ function Timeline({ trip }: { trip: TripDto }) {
   );
 }
 
-function BidCard({ bid, onAccept, busy }: { bid: BidDto; onAccept: () => void; busy: boolean }) {
+const fairnessStyle = {
+  low: 'bg-emerald-500/10 text-emerald-800',
+  fair: 'bg-secondary text-secondary-foreground',
+  high: 'bg-amber-500/15 text-amber-900',
+} as const;
+
+function BidCard({
+  bid,
+  onAccept,
+  busy,
+  typical,
+}: {
+  bid: BidDto;
+  onAccept: () => void;
+  busy: boolean;
+  typical?: number | null;
+}) {
   const t = useTranslations('trip');
+  const tf = useTranslations('fair');
   const locale = useLocale();
+  const fairness = typical ? priceFairness(bid.amount, typical) : null;
   return (
     <Card className="flex items-center gap-3 p-4">
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-primary">
@@ -111,6 +135,13 @@ function BidCard({ bid, onAccept, busy }: { bid: BidDto; onAccept: () => void; b
       </div>
       <div className="flex flex-col items-end gap-2">
         <div className="text-lg font-bold tabular-nums">{money(bid.amount, locale)}</div>
+        {fairness ? (
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${fairnessStyle[fairness]}`}
+          >
+            {tf(fairness)}
+          </span>
+        ) : null}
         <Button size="sm" onClick={onAccept} disabled={busy}>
           {t('acceptBid')}
         </Button>
@@ -174,36 +205,35 @@ function RateDriver({ trip, onDone }: { trip: TripDto; onDone: () => void }) {
 
 function PayOnline({ trip }: { trip: TripDto }) {
   const t = useTranslations('trip');
+  const tp = useTranslations('pay');
   const locale = useLocale();
   const errorText = useErrorText();
   const action = useAction();
+  const [method, setMethod] = useState<PaymentGateway>('bkash');
   const pay = async () => {
     const res = await action.run(() =>
-      api<OnlinePaymentStart>(`/trips/${trip.id}/pay`, { body: { returnTo: 'web' } }),
+      api<OnlinePaymentStart>(`/trips/${trip.id}/pay`, { body: { returnTo: 'web', method } }),
     );
     if (res) window.location.assign(res.url);
   };
   return (
     <Card className="flex flex-col gap-3 border-primary/40 p-4">
-      <div className="flex items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#e2136e]/10 text-[#e2136e]">
-          <Smartphone className="size-5" />
-        </span>
-        <div className="flex-1">
-          <div className="font-semibold">{t('payTitle')}</div>
-          <div className="text-sm text-muted-foreground">
-            {t('amountDue')}: <b className="text-foreground">{money(trip.amountDue, locale)}</b>
-          </div>
+      <div>
+        <div className="font-semibold">{t('payTitle')}</div>
+        <div className="text-sm text-muted-foreground">
+          {t('amountDue')}: <b className="text-foreground">{money(trip.amountDue, locale)}</b>
         </div>
       </div>
+      <PayMethodPicker value={method} onChange={setMethod} />
       {action.error ? <Alert variant="danger">{errorText(action.error)}</Alert> : null}
       <Button
         size="lg"
         disabled={action.busy}
         onClick={() => void pay()}
-        className="bg-[#e2136e] text-white hover:bg-[#c8105f]"
+        className="text-white hover:opacity-90"
+        style={{ backgroundColor: gatewayColor[method] }}
       >
-        {t('payNow', { amount: money(trip.amountDue, locale) })}
+        {tp('payWith', { amount: money(trip.amountDue, locale), method: tp(method) })}
       </Button>
     </Card>
   );
@@ -283,6 +313,7 @@ function TripDetail({ id }: { id: string }) {
   if (error || !trip) return <Alert variant="danger">{errorText(error)}</Alert>;
 
   const Icon = vehicleIcons[trip.vehicleType];
+  const isActive = ['ACCEPTED', 'DRIVER_ARRIVING', 'IN_PROGRESS', 'WAITING'].includes(trip.status);
   const pendingBids = (trip.bids ?? []).filter((b) => b.status === 'PENDING');
   const canCancel = ['REQUESTED', 'BIDDING', 'ACCEPTED', 'DRIVER_ARRIVING'].includes(trip.status);
   const total = (trip.finalFare ?? 0) + trip.waitingCharge;
@@ -351,12 +382,18 @@ function TripDetail({ id }: { id: string }) {
               {t('trip.bidRange')}: {money(trip.minBid, locale)} – {money(trip.maxBid, locale)}
             </span>
           </div>
+          {trip.typicalFare ? (
+            <p className="mb-2 rounded-xl bg-secondary px-3 py-2 text-xs text-secondary-foreground">
+              {t('fair.typical', { amount: money(trip.typicalFare, locale) })}
+            </p>
+          ) : null}
           {pendingBids.length ? (
             <div className="flex flex-col gap-2">
               {pendingBids.map((bid) => (
                 <BidCard
                   key={bid.id}
                   bid={bid}
+                  typical={trip.typicalFare}
                   busy={action.busy}
                   onAccept={() => void acceptBid(bid.id)}
                 />
@@ -389,14 +426,30 @@ function TripDetail({ id }: { id: string }) {
             ) : null}
           </div>
           {!isFinal ? (
-            <Button asChild size="lg">
-              <a href={`tel:${localPhone(trip.driver.phone)}`}>
-                <Phone />
-                <span className="hidden sm:inline">{t('trip.callDriver')}</span>
-              </a>
-            </Button>
+            <div className="flex gap-2">
+              <TripChatButton
+                tripId={trip.id}
+                role="customer"
+                otherName={trip.driver.name}
+                unread={trip.unreadMessages}
+                onClosed={() => void reload()}
+              />
+              <Button asChild size="lg">
+                <a href={`tel:${localPhone(trip.driver.phone)}`} aria-label={t('trip.callDriver')}>
+                  <Phone />
+                  <span className="hidden sm:inline">{t('trip.callDriver')}</span>
+                </a>
+              </Button>
+            </div>
           ) : null}
         </Card>
+      ) : null}
+
+      {isActive ? (
+        <div className="grid grid-cols-2 gap-2">
+          <ShareTripButton tripId={trip.id} shared={trip.shared} onChange={() => void reload()} />
+          <SosButton tripId={trip.id} />
+        </div>
       ) : null}
 
       <Card className="p-4 text-sm">
@@ -427,6 +480,12 @@ function TripDetail({ id }: { id: string }) {
           ) : null}
           {trip.scheduledAt ? (
             <Badge>{t('trip.scheduledFor', { time: dateTime(trip.scheduledAt, locale) })}</Badge>
+          ) : null}
+          {trip.businessName ? (
+            <Badge variant="muted">
+              <Building2 className="mr-1 size-3" />
+              {trip.businessName}
+            </Badge>
           ) : null}
         </div>
         {trip.note ? <p className="mt-3 rounded-xl bg-muted p-3 text-xs">{trip.note}</p> : null}
@@ -471,15 +530,26 @@ function TripDetail({ id }: { id: string }) {
           ) : null}
         </dl>
         <p className="mt-3 text-xs text-muted-foreground">
-          {trip.paymentMethod === 'ONLINE'
-            ? trip.paymentStatus === 'PAID'
-              ? t('trip.paidOnline')
-              : t('trip.payAfterTrip')
-            : trip.status === 'COMPLETED'
-              ? t('trip.paidCash')
-              : t('booking.payCash')}
+          {trip.paymentMethod === 'INVOICE'
+            ? t('pay.billedMonthly')
+            : trip.paymentMethod === 'ONLINE'
+              ? trip.paymentStatus === 'PAID'
+                ? t('trip.paidOnline')
+                : t('trip.payAfterTrip')
+              : trip.status === 'COMPLETED'
+                ? t('trip.paidCash')
+                : t('booking.payCash')}
         </p>
       </Card>
+
+      {trip.status === 'COMPLETED' ? (
+        <Button asChild variant="outline">
+          <Link href={`/trips/${trip.id}/receipt`}>
+            <FileText />
+            {t('receipt.open')}
+          </Link>
+        </Button>
+      ) : null}
 
       {trip.status === 'COMPLETED' && trip.driver ? (
         <RateDriver trip={trip} onDone={() => void reload()} />

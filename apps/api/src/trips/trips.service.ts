@@ -5,12 +5,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  canBookOnInvoice,
   canCustomerCancel,
+  etaMinutes,
+  FIRST_WAVE_SECONDS,
   formatTaka,
   localBdPhone,
+  matchingWaves,
   OPEN_TRIP_STATUSES,
+  type NearbyDto,
   type TripDto,
+  type VehicleType,
 } from '@rentbook/types';
+import { ChatService } from '../chat/chat.service';
+import { unpaidInvoiceTotal } from '../common/invoice';
+import { FraudService } from '../safety/fraud.service';
 import type { Prisma } from '../generated/prisma/client';
 import { AuthService } from '../auth/auth.service';
 import type { AuthUser } from '../common/auth.guard';
@@ -37,6 +46,8 @@ export class TripsService {
     private readonly tracking: TrackingService,
     private readonly push: PushService,
     private readonly ratings: RatingsService,
+    private readonly chat: ChatService,
+    private readonly fraud: FraudService,
   ) {}
 
   /** Completed trip counts, shown next to bidders so customers can judge experience. */
@@ -62,6 +73,21 @@ export class TripsService {
     });
     if (open >= 3)
       throw new BadRequestException('You already have 3 open requests. Cancel one first.');
+    if (await this.fraud.bookingPaused(user.id)) throw new BadRequestException('TOO_MANY_CANCELS');
+
+    // Business monthly bill: only for members of an approved business under its limit.
+    let businessId: string | null = null;
+    if (dto.paymentMethod === 'INVOICE') {
+      const me = await this.prisma.user.findUniqueOrThrow({
+        where: { id: user.id },
+        include: { business: true },
+      });
+      const b = me.business;
+      if (!b || b.status !== 'ACTIVE') throw new BadRequestException('NO_BUSINESS_ACCOUNT');
+      if (!canBookOnInvoice(await unpaidInvoiceTotal(this.prisma, b.id), b.creditLimit))
+        throw new BadRequestException('BUSINESS_LIMIT_REACHED');
+      businessId = b.id;
+    }
 
     const discount = await this.auth.firstRideDiscount(user.id);
     // Never trust prices from the client: recompute the quote here.
@@ -99,7 +125,8 @@ export class TripsService {
       minBid: quote.pricingMode === 'BIDDING' ? quote.range.min : null,
       maxBid: quote.pricingMode === 'BIDDING' ? quote.range.max : null,
       discount,
-      paymentMethod: dto.paymentMethod === 'ONLINE' ? 'ONLINE' : 'CASH',
+      paymentMethod: dto.paymentMethod ?? 'CASH',
+      businessId,
     };
 
     let trip;
@@ -127,7 +154,56 @@ export class TripsService {
     return dto_;
   }
 
-  /** Push "new request" to online drivers of this vehicle type near the pickup. */
+  /** Online, approved vehicles of a type near a point, nearest first (PostGIS). */
+  private async nearbyDrivers(vehicleType: string, lat: number, lng: number, radiusM: number) {
+    return this.prisma.$queryRaw<
+      Array<{ userId: string; distanceM: number; rating: number | null }>
+    >`
+      SELECT DISTINCT ON (COALESCE(v."driverId", v."ownerId"))
+        COALESCE(v."driverId", v."ownerId") AS "userId",
+        ST_Distance(v.location, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography) AS "distanceM",
+        CASE WHEN u."ratingCount" > 0 THEN u."ratingAvg" ELSE NULL END AS rating
+      FROM "Vehicle" v
+      JOIN "User" u ON u.id = COALESCE(v."driverId", v."ownerId")
+      LEFT JOIN "Wallet" w ON w."userId" = u.id
+      WHERE v."isOnline" = true
+        AND v.status = 'ACTIVE'
+        AND u.status = 'ACTIVE'
+        AND COALESCE(w."isBlocked", false) = false
+        AND v.type = ${vehicleType}::"VehicleType"
+        AND v.location IS NOT NULL
+        AND ST_DWithin(
+          v.location,
+          ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography,
+          ${radiusM}::float8
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "Trip" t
+          WHERE t."driverId" = u.id
+            AND t.status IN ('ACCEPTED', 'DRIVER_ARRIVING', 'IN_PROGRESS', 'WAITING')
+            AND t."scheduledAt" IS NULL
+        )
+      ORDER BY COALESCE(v."driverId", v."ownerId"), "distanceM"
+      LIMIT 200`;
+  }
+
+  /** "4 cars nearby · arrives in ~6 min" on the booking form. */
+  async nearby(vehicleType: VehicleType, lat: number, lng: number): Promise<NearbyDto> {
+    const rows = await this.nearbyDrivers(vehicleType, lat, lng, 15_000);
+    if (!rows.length) return { count: 0, nearestKm: null, etaMinutes: null };
+    const nearestKm = Math.min(...rows.map((r) => Number(r.distanceM))) / 1000;
+    return {
+      count: rows.length,
+      nearestKm: Math.round(nearestKm * 10) / 10,
+      etaMinutes: etaMinutes(nearestKm * 1.3),
+    };
+  }
+
+  /**
+   * Smart matching. Fixed-fare trips go to the nearest few free drivers first
+   * (best rated wins near-ties); if nobody accepts within ~45 s everyone nearby gets it.
+   * Bidding trips go to everyone in range at once so customers get several bids.
+   */
   private async notifyNearbyDrivers(trip: {
     id: string;
     vehicleType: string;
@@ -139,32 +215,46 @@ export class TripsService {
     estimatedFare: number | null;
   }) {
     const radiusM = (trip.pricingMode === 'BIDDING' ? 150 : 30) * 1000;
-    const rows = await this.prisma.$queryRaw<Array<{ userId: string }>>`
-      SELECT DISTINCT COALESCE(v."driverId", v."ownerId") AS "userId"
-      FROM "Vehicle" v
-      WHERE v."isOnline" = true
-        AND v.status = 'ACTIVE'
-        AND v.type = ${trip.vehicleType}::"VehicleType"
-        AND v.location IS NOT NULL
-        AND ST_DWithin(
-          v.location,
-          ST_SetSRID(ST_MakePoint(${trip.pickupLng}, ${trip.pickupLat}), 4326)::geography,
-          ${radiusM}::float8
-        )
-      LIMIT 200`;
-    await this.push.toUsers(
-      rows.map((r) => r.userId),
-      {
-        title: trip.pricingMode === 'BIDDING' ? 'নতুন রিকোয়েস্ট: দর দিন' : 'নতুন রিকোয়েস্ট',
-        body:
-          `${trip.pickupAddress} → ${trip.dropAddress}` +
-          (trip.pricingMode === 'FIXED' && trip.estimatedFare
-            ? ` · ${formatTaka(trip.estimatedFare)}`
-            : ''),
-        data: { requestId: trip.id },
-      },
-      'driver',
-    );
+    const rows = (
+      await this.nearbyDrivers(trip.vehicleType, trip.pickupLat, trip.pickupLng, radiusM)
+    ).map((r) => ({ ...r, distanceM: Number(r.distanceM) }));
+    const message = (km?: number) => ({
+      title: trip.pricingMode === 'BIDDING' ? 'নতুন রিকোয়েস্ট: দর দিন' : 'নতুন রিকোয়েস্ট',
+      body:
+        (km !== undefined ? `${km.toFixed(1)} কিমি দূরে · ` : '') +
+        `${trip.pickupAddress} → ${trip.dropAddress}` +
+        (trip.pricingMode === 'FIXED' && trip.estimatedFare
+          ? ` · ${formatTaka(trip.estimatedFare)}`
+          : ''),
+      data: { requestId: trip.id },
+    });
+    if (trip.pricingMode === 'BIDDING') {
+      await this.push.toUsers(
+        rows.map((r) => r.userId),
+        message(),
+        'driver',
+      );
+      return;
+    }
+    const { first, rest } = matchingWaves(rows);
+    for (const d of first) {
+      void this.push.toUsers([d.userId], message(d.distanceM / 1000), 'driver');
+    }
+    if (!rest.length) return;
+    setTimeout(() => {
+      void (async () => {
+        const still = await this.prisma.trip.findUnique({
+          where: { id: trip.id },
+          select: { status: true },
+        });
+        if (still?.status !== 'REQUESTED') return;
+        await this.push.toUsers(
+          rest.map((r) => r.userId),
+          message(),
+          'driver',
+        );
+      })().catch(() => undefined);
+    }, FIRST_WAVE_SECONDS * 1000).unref();
   }
 
   async listMine(userId: string): Promise<TripDto[]> {
@@ -189,6 +279,11 @@ export class TripsService {
       bids: visible.map((b) => toBid(b, counts.get(b.bidderId) ?? 0)),
       withLocation: true,
       myRating: trip.status === 'COMPLETED' ? await this.ratings.mine(id, userId) : null,
+      unreadMessages: trip.driverId ? await this.chat.unread(userId, id) : 0,
+      typicalFare:
+        trip.pricingMode === 'BIDDING'
+          ? await this.fares.typicalFare(trip.vehicleType, trip.fromArea, trip.toArea)
+          : null,
     });
   }
 
@@ -221,6 +316,7 @@ export class TripsService {
     const dto = toTrip(updated);
     this.realtime.emitTripUpdate(id, 'trip:update', dto);
     this.realtime.emitRequest(updated.vehicleType, 'request:gone', { id });
+    void this.fraud.onCustomerCancel(userId);
     if (updated.driver) {
       void this.sms.send(
         updated.driver.phone,

@@ -1,6 +1,6 @@
 'use client';
 
-import type { Paged, TripDto, VehicleDto } from '@rentbook/types';
+import type { ChatDto, Paged, TripDto, VehicleDto } from '@rentbook/types';
 import {
   Alert,
   Button,
@@ -14,6 +14,7 @@ import {
 } from '@rentbook/ui';
 import {
   api,
+  ChatLog,
   dateTime,
   localPhone,
   money,
@@ -22,7 +23,7 @@ import {
   useApi,
   useErrorText,
 } from '@rentbook/ui/client';
-import { Route, Search } from 'lucide-react';
+import { MessageCircle, Route, Search } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useDeferredValue, useState } from 'react';
@@ -31,6 +32,16 @@ import { vehicleIcons } from '@/components/vehicle-icons';
 
 type Filter = 'ALL' | 'OPEN' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
 type AvailableVehicle = VehicleDto & { person: { name: string; phone: string } };
+
+function ChatSheet({ tripId, onClose }: { tripId: string; onClose: () => void }) {
+  const t = useTranslations('ops');
+  const { data, loading } = useApi<ChatDto>(`/admin/trips/${tripId}/chat`);
+  return (
+    <Sheet open onClose={onClose} title={t('viewChat')}>
+      {loading ? <LoadingBlock /> : data ? <ChatLog chat={data} /> : null}
+    </Sheet>
+  );
+}
 
 function AssignSheet({
   trip,
@@ -100,6 +111,7 @@ function TripRow({ trip, onChange }: { trip: TripDto; onChange: (t: TripDto) => 
   const action = useAction();
   const [assignOpen, setAssignOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [reason, setReason] = useState('');
   const Icon = vehicleIcons[trip.vehicleType];
   const open = !['COMPLETED', 'CANCELLED', 'IN_PROGRESS', 'WAITING'].includes(trip.status);
@@ -153,21 +165,32 @@ function TripRow({ trip, onChange }: { trip: TripDto; onChange: (t: TripDto) => 
           ) : null}
         </div>
       </div>
-      {open ? (
+      {trip.driver || open ? (
         <div className="mt-3 flex justify-end gap-2 border-t border-border pt-3">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-destructive"
-            onClick={() => setCancelOpen(true)}
-          >
-            {t('admin.cancelTrip')}
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setAssignOpen(true)}>
-            {t('admin.assign')}
-          </Button>
+          {trip.driver ? (
+            <Button size="sm" variant="ghost" onClick={() => setChatOpen(true)}>
+              <MessageCircle />
+              {t('ops.viewChat')}
+            </Button>
+          ) : null}
+          {open ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive"
+                onClick={() => setCancelOpen(true)}
+              >
+                {t('admin.cancelTrip')}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setAssignOpen(true)}>
+                {t('admin.assign')}
+              </Button>
+            </>
+          ) : null}
         </div>
       ) : null}
+      {chatOpen ? <ChatSheet tripId={trip.id} onClose={() => setChatOpen(false)} /> : null}
       {assignOpen ? (
         <AssignSheet
           trip={trip}

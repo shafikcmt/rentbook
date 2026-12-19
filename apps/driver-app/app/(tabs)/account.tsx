@@ -16,6 +16,7 @@ import {
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Text, View } from 'react-native';
+import { stopBackgroundLocation } from '@/location';
 import { useProfile } from '@/profile';
 
 export default function AccountScreen() {
@@ -73,6 +74,7 @@ export default function AccountScreen() {
         title={m.common.logout}
         onPress={async () => {
           await unregisterPush();
+          await stopBackgroundLocation();
           await signOut();
         }}
       />

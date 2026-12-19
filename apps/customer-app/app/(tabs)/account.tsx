@@ -4,6 +4,7 @@ import {
   Card,
   colors,
   config,
+  EmergencyContactCard,
   Field,
   Input,
   Muted,
@@ -58,6 +59,8 @@ export default function AccountScreen() {
         />
       </Card>
 
+      <EmergencyContactCard me={me} onSaved={() => void reload()} />
+
       {code ? (
         <Card>
           <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>
@@ -108,6 +111,11 @@ export default function AccountScreen() {
         </Field>
       </Card>
 
+      <Button
+        variant="outline"
+        title={`🏢 ${me.business ? me.business.name : m.business.title}`}
+        onPress={() => void Linking.openURL(`${config().webUrl}/${locale}/business`)}
+      />
       <Button
         variant="outline"
         title={`🛟 ${m.support.title}`}

@@ -1,9 +1,30 @@
 'use client';
 
-import type { WalletDto } from '@rentbook/types';
-import { Alert, Button, Card, Field, Input, LoadingBlock, Sheet } from '@rentbook/ui';
-import { api, dateTime, money, useAction, useApi, useErrorText } from '@rentbook/ui/client';
-import { ArrowDownLeft, ArrowUpRight, Info } from 'lucide-react';
+import { MIN_PAYOUT, type PaymentGateway, type PayoutDto, type WalletDto } from '@rentbook/types';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Field,
+  Input,
+  LoadingBlock,
+  Segmented,
+  Sheet,
+} from '@rentbook/ui';
+import {
+  api,
+  dateTime,
+  gatewayColor,
+  localPhone,
+  money,
+  PayMethodPicker,
+  useAction,
+  useApi,
+  useAuth,
+  useErrorText,
+} from '@rentbook/ui/client';
+import { ArrowDownLeft, ArrowUpRight, BanknoteArrowUp, Info } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
@@ -19,13 +40,156 @@ function PaymentResult() {
   return null;
 }
 
+const payoutTone = { PENDING: 'warning', SUCCESS: 'success', FAILED: 'muted' } as const;
+
+/** Withdraw earnings (online and business trips) to bKash or Nagad. */
+function Payouts({ wallet, onChange }: { wallet: WalletDto; onChange: () => void }) {
+  const t = useTranslations('payouts');
+  const locale = useLocale();
+  const errorText = useErrorText();
+  const { me } = useAuth();
+  const list = useApi<PayoutDto[]>('/partner/payouts');
+  const action = useAction();
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState<'bkash' | 'nagad'>('bkash');
+  const [account, setAccount] = useState(me ? localPhone(me.phone) : '');
+  const [sent, setSent] = useState(false);
+  const request = async () => {
+    const ok = await action.run(() =>
+      api('/partner/payouts', {
+        body: { amount: Math.round(Number(amount) * 100), method, account },
+      }),
+    );
+    if (ok) {
+      setOpen(false);
+      setSent(true);
+      onChange();
+      await list.reload();
+    }
+  };
+  const cancel = async (id: string) => {
+    const ok = await action.run(() => api(`/partner/payouts/${id}/cancel`, { body: {} }));
+    if (ok) {
+      onChange();
+      await list.reload();
+    }
+  };
+  const canWithdraw = wallet.available >= MIN_PAYOUT;
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
+          <BanknoteArrowUp className="size-5" />
+        </span>
+        <div className="flex-1">
+          <h2 className="font-semibold">{t('title')}</h2>
+          <p className="text-xs text-muted-foreground">{t('hint')}</p>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-sm">
+        <div className="rounded-xl bg-muted p-3">
+          <div className="text-xs text-muted-foreground">{t('available')}</div>
+          <div className="text-lg font-bold tabular-nums">{money(wallet.available, locale)}</div>
+        </div>
+        <div className="rounded-xl bg-muted p-3">
+          <div className="text-xs text-muted-foreground">{t('pending')}</div>
+          <div className="text-lg font-bold tabular-nums">
+            {money(wallet.pendingPayouts, locale)}
+          </div>
+        </div>
+      </div>
+      {sent ? <Alert variant="success">{t('requested')}</Alert> : null}
+      <Button
+        size="lg"
+        disabled={!canWithdraw}
+        onClick={() => {
+          setAmount(String(Math.floor(wallet.available / 100)));
+          setOpen(true);
+        }}
+      >
+        {canWithdraw ? t('request') : t('nothing')}
+      </Button>
+      {list.data?.length ? (
+        <ul className="divide-y divide-border text-sm">
+          {list.data.map((p) => (
+            <li key={p.id} className="flex min-h-12 items-center gap-2 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium tabular-nums">{money(p.amount, locale)}</div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {p.method === 'nagad' ? 'Nagad' : 'bKash'} {p.account} ·{' '}
+                  {dateTime(p.createdAt, locale)}
+                  {p.reference ? ` · ${p.reference}` : ''}
+                </div>
+              </div>
+              <Badge variant={payoutTone[p.status]}>{t(`status.${p.status}`)}</Badge>
+              {p.status === 'PENDING' ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={action.busy}
+                  onClick={() => void cancel(p.id)}
+                >
+                  {t('cancel')}
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Sheet open={open} onClose={() => setOpen(false)} title={t('title')}>
+        <div className="flex flex-col gap-4">
+          <Field label={t('amount')} hint={t('min', { amount: money(MIN_PAYOUT, locale) })}>
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={MIN_PAYOUT / 100}
+              max={wallet.available / 100}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="text-2xl font-bold"
+            />
+          </Field>
+          <Field label={t('method')}>
+            <Segmented
+              value={method}
+              onChange={setMethod}
+              options={[
+                { value: 'bkash', label: 'bKash' },
+                { value: 'nagad', label: 'Nagad' },
+              ]}
+            />
+          </Field>
+          <Field label={t('account')}>
+            <Input
+              value={account}
+              onChange={(e) => setAccount(e.target.value)}
+              inputMode="tel"
+              placeholder="01XXXXXXXXX"
+            />
+          </Field>
+          {action.error ? <Alert variant="danger">{errorText(action.error)}</Alert> : null}
+          <Button
+            size="lg"
+            disabled={action.busy || Number(amount) * 100 < MIN_PAYOUT}
+            onClick={() => void request()}
+          >
+            {t('request')}
+          </Button>
+        </div>
+      </Sheet>
+    </Card>
+  );
+}
+
 function WalletView() {
   const t = useTranslations();
   const locale = useLocale();
   const errorText = useErrorText();
-  const { data, error, loading } = useApi<WalletDto>('/partner/wallet');
+  const { data, error, loading, reload } = useApi<WalletDto>('/partner/wallet');
   const [payOpen, setPayOpen] = useState(false);
   const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState<PaymentGateway>('bkash');
   const pay = useAction();
 
   if (loading) return <LoadingBlock />;
@@ -34,7 +198,7 @@ function WalletView() {
   const startPay = async () => {
     const res = await pay.run(() =>
       api<{ url: string }>('/partner/wallet/pay', {
-        body: { amount: Math.round(Number(amount) * 100) },
+        body: { amount: Math.round(Number(amount) * 100), method },
       }),
     );
     if (res) window.location.href = res.url;
@@ -75,7 +239,7 @@ function WalletView() {
         <div className="p-4">
           <Button
             size="lg"
-            className="w-full bg-[#e2136e] text-white hover:bg-[#c81062]"
+            className="w-full"
             onClick={() => {
               setAmount(String(Math.max(10, Math.ceil(data.due / 100))));
               setPayOpen(true);
@@ -85,6 +249,8 @@ function WalletView() {
           </Button>
         </div>
       </Card>
+
+      <Payouts wallet={data} onChange={() => void reload()} />
 
       <div className="flex gap-2 rounded-2xl bg-secondary/60 p-4 text-sm text-secondary-foreground">
         <Info className="mt-0.5 size-4 shrink-0" />
@@ -148,10 +314,12 @@ function WalletView() {
               className="text-2xl font-bold"
             />
           </Field>
+          <PayMethodPicker value={method} onChange={setMethod} />
           {pay.error ? <Alert variant="danger">{errorText(pay.error)}</Alert> : null}
           <Button
             size="lg"
-            className="bg-[#e2136e] text-white hover:bg-[#c81062]"
+            className="text-white hover:opacity-90"
+            style={{ backgroundColor: gatewayColor[method] }}
             disabled={pay.busy || Number(amount) < 10}
             onClick={() => void startPay()}
           >

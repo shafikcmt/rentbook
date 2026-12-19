@@ -4,6 +4,7 @@ import type {
   BidDto,
   FareDto,
   MeDto,
+  MyBusinessDto,
   PersonDto,
   RatingDto,
   TransactionDto,
@@ -93,6 +94,7 @@ export const tripInclude = {
   customer: { select: personSelect },
   driver: { select: personSelect },
   vehicle: true,
+  business: { select: { name: true } },
 } satisfies Prisma.TripInclude;
 
 type TripRow = Prisma.TripGetPayload<{ include: typeof tripInclude }>;
@@ -106,6 +108,9 @@ export function toTrip(
     myRating?: RatingDto | null;
     /** Include the driver's live position (customer view of an active trip) */
     withLocation?: boolean;
+    unreadMessages?: number;
+    typicalFare?: number | null;
+    awayKm?: number | null;
   } = {},
 ): TripDto {
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -160,6 +165,11 @@ export function toTrip(
     driverLocation: live,
     myRating: extra.myRating,
     amountDue: amountDue(t),
+    unreadMessages: extra.unreadMessages,
+    typicalFare: extra.typicalFare,
+    awayKm: extra.awayKm,
+    businessName: t.business?.name ?? null,
+    shared: !!t.shareToken,
   };
 }
 
@@ -221,7 +231,12 @@ export function rolesOf(u: UserWithRoles): UserRole[] {
   return u.roles.map((r) => r.role.name);
 }
 
-export function toMe(u: UserWithRoles, firstRideDiscount: number, referralDiscount: number): MeDto {
+export function toMe(
+  u: UserWithRoles,
+  firstRideDiscount: number,
+  referralDiscount: number,
+  business: MyBusinessDto | null = null,
+): MeDto {
   return {
     id: u.id,
     phone: u.phone,
@@ -232,6 +247,11 @@ export function toMe(u: UserWithRoles, firstRideDiscount: number, referralDiscou
     referralCode: u.referralCode,
     firstRideDiscount,
     referralDiscount,
+    emergencyContact:
+      u.emergencyName && u.emergencyPhone
+        ? { name: u.emergencyName, phone: u.emergencyPhone }
+        : null,
+    business,
   };
 }
 

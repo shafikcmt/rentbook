@@ -56,6 +56,7 @@ const SECTIONS: Array<{
     fields: [
       { key: 'support_phone', placeholder: '01XXXXXXXXX' },
       { key: 'whatsapp_phone', placeholder: '01XXXXXXXXX' },
+      { key: 'safety_phone', placeholder: '01XXXXXXXXX' },
     ],
   },
   {

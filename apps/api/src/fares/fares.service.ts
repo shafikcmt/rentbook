@@ -4,6 +4,7 @@ import {
   decidePricingMode,
   estimateWaitingCharge,
   isBidWithinRange,
+  median,
   suggestedBidRange,
   type LatLng,
   type QuoteDto,
@@ -110,6 +111,31 @@ export class FaresService {
         : 0,
       discount: input.discount ?? 0,
     };
+  }
+
+  /**
+   * What a long route usually costs: median accepted bid on this route (either direction)
+   * in the last 90 days. Null until at least 3 trips.
+   */
+  async typicalFare(vehicleType: VehicleType, fromArea: string | null, toArea: string | null) {
+    if (!fromArea || !toArea) return null;
+    const rows = await this.prisma.trip.findMany({
+      where: {
+        vehicleType,
+        pricingMode: 'BIDDING',
+        finalFare: { not: null },
+        status: { not: 'CANCELLED' },
+        createdAt: { gte: new Date(Date.now() - 90 * 86_400_000) },
+        OR: [
+          { fromArea, toArea },
+          { fromArea: toArea, toArea: fromArea },
+        ],
+      },
+      select: { finalFare: true },
+      take: 500,
+    });
+    if (rows.length < 3) return null;
+    return median(rows.map((r) => r.finalFare!));
   }
 
   /** Owners can only bid inside the admin-defined min/max. */

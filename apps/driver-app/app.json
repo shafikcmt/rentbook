@@ -8,11 +8,20 @@
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "bd.rentbook.partner",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "UIBackgroundModes": ["location"]
+      }
     },
     "android": {
       "package": "bd.rentbook.partner",
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -25,7 +34,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "RentBook Partner shares your location with customers during a trip and finds trips near you."
+          "locationAlwaysAndWhenInUsePermission": "RentBook Partner shares your location while you are online, even when the app is closed, so customers nearby can find you. It stops when you go offline.",
+          "locationWhenInUsePermission": "RentBook Partner shares your location with customers during a trip and finds trips near you.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       [

@@ -11,10 +11,18 @@ import {
 } from '@nestjs/common';
 import { ADMIN_ROLES, AuthGuard, Roles } from '../common/auth.guard';
 import { WalletService } from '../wallet/wallet.service';
+import { ApproveBusinessDto, LimitDto, MarkPaidDto } from '../business/business.dto';
+import { BusinessService } from '../business/business.service';
+import { ChatService } from '../chat/chat.service';
+import { InsightsService } from '../insights/insights.service';
+import { ResolveDto } from '../safety/safety.dto';
+import { SafetyService } from '../safety/safety.service';
 import {
   AdjustDto,
   AssignDto,
   CancelDto,
+  FixRouteDto,
+  PayoutPaidDto,
   LeadUpdateDto,
   RejectDto,
   UserStatusDto,
@@ -29,6 +37,10 @@ export class AdminController {
   constructor(
     private readonly admin: AdminService,
     private readonly wallet: WalletService,
+    private readonly business: BusinessService,
+    private readonly safety: SafetyService,
+    private readonly chat: ChatService,
+    private readonly insights: InsightsService,
   ) {}
 
   @Get('stats')
@@ -118,5 +130,94 @@ export class AdminController {
   @Patch('leads/:id')
   updateLead(@Param('id') id: string, @Body() dto: LeadUpdateDto) {
     return this.admin.updateLead(id, dto.contacted);
+  }
+
+  // ---------------------------------------------------------------- Phase 3
+
+  /** Read-only chat of a trip, for disputes. */
+  @Get('trips/:id/chat')
+  tripChat(@Param('id') id: string) {
+    return this.chat.forAdmin(id);
+  }
+
+  @Get('analytics')
+  analytics(@Query('days', new ParseIntPipe({ optional: true })) days?: number) {
+    return this.insights.analytics(days ?? 30);
+  }
+
+  @Get('insights/routes')
+  routes() {
+    return this.insights.routes();
+  }
+
+  /** Turn a popular long route into a fixed fare. */
+  @Post('insights/routes/fix')
+  fixRoute(@Body() dto: FixRouteDto) {
+    return this.insights.fixRoute(dto);
+  }
+
+  @Get('payouts')
+  payouts(@Query('status') status?: string) {
+    return this.admin.payouts(status);
+  }
+
+  @Post('payouts/:id/paid')
+  payoutPaid(@Param('id') id: string, @Body() dto: PayoutPaidDto) {
+    return this.admin.payoutPaid(id, dto.reference);
+  }
+
+  @Post('payouts/:id/reject')
+  payoutReject(@Param('id') id: string, @Body() dto: RejectDto) {
+    return this.admin.payoutReject(id, dto.reason);
+  }
+
+  @Get('sos')
+  sos(@Query('status') status?: string) {
+    return this.safety.listSos(status);
+  }
+
+  @Post('sos/:id/resolve')
+  resolveSos(@Param('id') id: string, @Body() dto: ResolveDto) {
+    return this.safety.resolveSos(id, dto.note);
+  }
+
+  @Get('flags')
+  flags(@Query('resolved') resolved?: string) {
+    return this.safety.listFlags(resolved);
+  }
+
+  @Post('flags/:id/resolve')
+  resolveFlag(@Param('id') id: string) {
+    return this.safety.resolveFlag(id);
+  }
+
+  @Get('businesses')
+  businesses(@Query('status') status?: string) {
+    return this.business.list(status);
+  }
+
+  @Post('businesses/:id/approve')
+  approveBusiness(@Param('id') id: string, @Body() dto: ApproveBusinessDto) {
+    return this.business.approve(id, dto.creditLimit);
+  }
+
+  @Post('businesses/:id/reject')
+  rejectBusiness(@Param('id') id: string, @Body() dto: RejectDto) {
+    return this.business.reject(id, dto.reason);
+  }
+
+  @Patch('businesses/:id')
+  businessLimit(@Param('id') id: string, @Body() dto: LimitDto) {
+    return this.business.setLimit(id, dto.creditLimit);
+  }
+
+  @Get('businesses/:id/statement')
+  businessStatement(@Param('id') id: string, @Query('month') month?: string) {
+    return this.business.statement(id, month);
+  }
+
+  @Post('businesses/:id/mark-paid')
+  businessPaid(@Param('id') id: string, @Body() dto: MarkPaidDto) {
+    return this.business.markPaid(id, dto.month);
   }
 }

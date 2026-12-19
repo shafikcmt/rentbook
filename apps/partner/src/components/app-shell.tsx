@@ -92,9 +92,9 @@ export function AppShell({
 
       <nav
         className="fixed inset-x-0 bottom-0 z-20 grid border-t border-border bg-card md:hidden"
-        style={{ gridTemplateColumns: `repeat(${Math.min(nav.length, 5)}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${Math.min(nav.length, 6)}, minmax(0, 1fr))` }}
       >
-        {nav.slice(0, 5).map(({ label, href, icon: Icon }) => (
+        {nav.slice(0, 6).map(({ label, href, icon: Icon }) => (
           <Link
             key={href}
             href={href}

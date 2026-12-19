@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { isWalletOverLimit, type WalletDto } from '@rentbook/types';
+import { availableForPayout, isWalletOverLimit, type WalletDto } from '@rentbook/types';
 import type { Prisma, TransactionType } from '../generated/prisma/client';
 import { toTransaction } from '../common/serializers';
 import { PrismaService } from '../prisma/prisma.service';
@@ -85,11 +85,18 @@ export class WalletService {
       take: 50,
       include: { trip: { select: { code: true } } },
     });
+    const pending = await this.prisma.transaction.aggregate({
+      where: { walletId: wallet.id, type: 'WITHDRAWAL', status: 'PENDING' },
+      _sum: { amount: true },
+    });
+    const pendingPayouts = Math.abs(pending._sum.amount ?? 0);
     return {
       balance: wallet.balance,
       negativeLimit: wallet.negativeLimit,
       isBlocked: wallet.isBlocked,
       due: Math.max(0, -wallet.balance),
+      pendingPayouts,
+      available: availableForPayout(wallet.balance, pendingPayouts),
       transactions: transactions.map(toTransaction),
     };
   }

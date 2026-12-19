@@ -16,7 +16,7 @@ import {
 import { ACTIVE_TRIP_STATUSES, type TripDto } from '@rentbook/types';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl, Text, View } from 'react-native';
+import { Linking, RefreshControl, Text, View } from 'react-native';
 import { currentPosition, useLiveLocation } from '@/location';
 import { useProfile } from '@/profile';
 import { RequestCard } from '@/request-card';
@@ -52,7 +52,11 @@ export default function HomeScreen() {
   const active = trips.data?.find((x) => ACTIVE_TRIP_STATUSES.includes(x.status)) ?? null;
   const current = justChanged && (!active || active.id === justChanged.id) ? justChanged : active;
   const onTrip = !!current && ACTIVE_TRIP_STATUSES.includes(current.status);
-  const sharing = useLiveLocation(online, onTrip);
+  const location = useLiveLocation(online, onTrip, {
+    title: m.driver.bgNotifTitle,
+    body: m.driver.bgNotifBody,
+  });
+  const sharing = location.mode !== 'off';
 
   const goOnline = async (next: boolean) => {
     const ok = await toggle.run(async () => {
@@ -100,6 +104,9 @@ export default function HomeScreen() {
         <Text style={{ color: online ? '#ffffffdd' : colors.muted }}>
           {online ? m.driver.keepOpen : m.partner.offlineHint}
         </Text>
+        {online && location.mode === 'background' ? (
+          <Text style={{ color: '#ffffffdd', fontSize: 12 }}>📡 {m.driver.bgOn}</Text>
+        ) : null}
         <Button
           size="lg"
           variant={online ? 'outline' : 'primary'}
@@ -110,6 +117,21 @@ export default function HomeScreen() {
         />
       </View>
       {toggle.error ? <Banner tone="danger">{errorText(toggle.error)}</Banner> : null}
+      {online && location.mode === 'foreground' ? (
+        <Banner
+          tone="warning"
+          title={m.driver.bgAsk}
+          action={
+            <Button
+              size="sm"
+              title={m.driver.bgAllow}
+              onPress={() => {
+                void Linking.openSettings();
+              }}
+            />
+          }
+        />
+      ) : null}
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Stat label={m.partner.todayTrips} value={num(p.today.trips)} />

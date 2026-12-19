@@ -1,17 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-
-interface CreateResult {
-  paymentID: string;
-  bkashURL: string;
-}
-
-interface ExecuteResult {
-  ok: boolean;
-  trxID?: string;
-  amount?: number; // poisha
-  message?: string;
-}
+import {
+  mockId,
+  mockUrl,
+  type GatewayCreateInput,
+  type GatewayCreateResult,
+  type GatewayExecuteResult,
+  type PaymentGatewayClient,
+} from './gateway';
 
 /**
  * bKash Tokenized Checkout client.
@@ -19,7 +15,8 @@ interface ExecuteResult {
  * so the whole dues-payment flow can be tested before the merchant account is ready.
  */
 @Injectable()
-export class BkashClient {
+export class BkashClient implements PaymentGatewayClient {
+  readonly id = 'bkash' as const;
   private readonly logger = new Logger(BkashClient.name);
   private token: { value: string; expiresAt: number } | null = null;
 
@@ -81,18 +78,10 @@ export class BkashClient {
     return (await res.json()) as T;
   }
 
-  async create(opts: {
-    amount: number;
-    invoice: string;
-    payer: string;
-    callbackURL: string;
-  }): Promise<CreateResult> {
+  async create(opts: GatewayCreateInput): Promise<GatewayCreateResult> {
     if (this.isMock) {
-      const paymentID = `MOCK${Date.now()}${Math.floor(Math.random() * 1000)}`;
-      const mock = new URL(opts.callbackURL.replace(/\/callback$/, '/mock'));
-      mock.searchParams.set('paymentID', paymentID);
-      mock.searchParams.set('amount', String(opts.amount));
-      return { paymentID, bkashURL: mock.toString() };
+      const paymentID = mockId('B');
+      return { paymentID, url: mockUrl(opts.callbackURL, paymentID, opts.amount) };
     }
     const data = await this.call<{ paymentID?: string; bkashURL?: string; statusMessage?: string }>(
       'create',
@@ -108,10 +97,10 @@ export class BkashClient {
     );
     if (!data.paymentID || !data.bkashURL)
       throw new Error(`bKash create failed: ${data.statusMessage}`);
-    return { paymentID: data.paymentID, bkashURL: data.bkashURL };
+    return { paymentID: data.paymentID, url: data.bkashURL };
   }
 
-  async execute(paymentID: string, expectedAmount: number): Promise<ExecuteResult> {
+  async execute(paymentID: string, expectedAmount: number): Promise<GatewayExecuteResult> {
     if (this.isMock) return { ok: true, trxID: `MOCKTRX${Date.now()}`, amount: expectedAmount };
     try {
       const data = await this.call<{

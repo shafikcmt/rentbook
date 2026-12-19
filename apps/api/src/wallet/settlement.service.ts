@@ -29,6 +29,8 @@ export class SettlementService {
     commissionPct: number,
     method: 'CASH' | 'ONLINE',
     reference?: string,
+    /** Online: which gateway collected the money (bkash, nagad, card) or "invoice" */
+    channel = 'bkash',
   ) {
     const s = settleTrip({
       fare: trip.finalFare ?? trip.estimatedFare ?? 0,
@@ -63,9 +65,12 @@ export class SettlementService {
         type: 'TRIP_EARNING',
         amount: s.walletDelta,
         tripId: trip.id,
-        method: 'bkash',
+        method: channel,
         reference,
-        note: `Earning ${trip.code} (paid online)`,
+        note:
+          channel === 'invoice'
+            ? `Earning ${trip.code} (business monthly bill)`
+            : `Earning ${trip.code} (paid online)`,
       });
     }
     return s;

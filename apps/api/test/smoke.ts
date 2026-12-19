@@ -6,6 +6,8 @@
  * Covers: OTP login, quote, fixed trip, partner sign-up, admin approval, accept,
  * status steps, cash completion + commission, bidding route, bKash (mock) dues payment.
  * Phase 2: live location, online (bKash) trip payment, ratings both ways, support tickets, push tokens.
+ * Phase 3: nearby vehicles, Nagad/card payments, chat, trip sharing, SOS, fraud flags, payouts,
+ * earnings report, business accounts (monthly bill), route insights → fixed fare, analytics.
  */
 import assert from 'node:assert/strict';
 
@@ -314,7 +316,306 @@ async function main() {
     platform: 'android',
   });
 
-  console.log('✔ Phase 1 + 2 smoke test passed');
+  // ---------- Phase 3 ----------
+  const finish = async (id: string, steps = ['IN_PROGRESS', 'COMPLETED']) => {
+    for (const status of steps) {
+      await call('POST', `/partner/trips/${id}/status`, driver.accessToken, { status });
+    }
+  };
+  const callback = (gateway: string, paymentID: string, status = 'success') =>
+    fetch(
+      `${API}/payments/${gateway}/callback?paymentID=${encodeURIComponent(paymentID)}&status=${status}`,
+      { redirect: 'manual' },
+    );
+
+  // Give the driver room for cash commissions in the trips below.
+  await call('PATCH', `/admin/wallets/${driver.me.id}`, admin.accessToken, {
+    negativeLimit: 10_000_000,
+    isBlocked: false,
+  });
+
+  // Smart matching: free vehicles near the pickup
+  await call('POST', '/partner/location', driver.accessToken, { lat: 23.807, lng: 90.369 });
+  const nearby = await call(
+    'GET',
+    `/nearby?vehicleType=CAR&lat=${pickup.pickupLat}&lng=${pickup.pickupLng}`,
+  );
+  assert.ok(nearby.count >= 1 && nearby.etaMinutes >= 2, 'nearby vehicles with ETA');
+  const methods = await call('GET', '/payments/methods');
+  assert.deepEqual(
+    methods.map((m: { id: string }) => m.id),
+    ['bkash', 'nagad', 'card'],
+  );
+
+  // Chat, share link and SOS on an active trip
+  const active = await call('POST', '/trips', cust.accessToken, {
+    vehicleType: 'CAR',
+    tripType: 'ONE_WAY',
+    ...pickup,
+    ...drop,
+    paymentMethod: 'ONLINE',
+  });
+  const feed = await call('GET', '/partner/requests', driver.accessToken);
+  const inFeed = feed.find((r: { id: string }) => r.id === active.id);
+  assert.ok(inFeed && inFeed.awayKm !== null && inFeed.awayKm < 2, 'feed shows distance');
+  await call('POST', `/partner/requests/${active.id}/accept`, driver.accessToken);
+  await call('POST', `/chat/${active.id}`, cust.accessToken, { body: 'আমি গেটে দাঁড়িয়ে আছি' });
+  const driverTrip = await call('GET', `/partner/trips/${active.id}`, driver.accessToken);
+  assert.equal(driverTrip.unreadMessages, 1, 'driver sees unread chat');
+  const chat = await call('GET', `/chat/${active.id}`, driver.accessToken);
+  assert.equal(chat.messages.length, 1);
+  assert.equal(chat.messages[0].mine, false);
+  assert.equal(chat.messages[0].senderRole, 'customer');
+  await call('POST', `/chat/${active.id}`, driver.accessToken, { body: 'আসছি, ২ মিনিট' });
+  assert.equal(
+    (await call('GET', `/partner/trips/${active.id}`, driver.accessToken)).unreadMessages,
+    0,
+  );
+  await assert.rejects(call('GET', `/chat/${active.id}`, custA.accessToken), /403/);
+
+  const share = await call('POST', `/trips/${active.id}/share`, cust.accessToken);
+  assert.match(share.url, /\/share\//);
+  const shared = await call('GET', `/share/${share.token}`);
+  assert.equal(shared.code, active.code);
+  assert.ok(shared.driverName && shared.driverLocation, 'family sees driver + live location');
+  assert.equal(JSON.stringify(shared).includes(driver.me.id), false, 'no ids leak');
+
+  await call('PUT', '/safety/contact', cust.accessToken, { name: 'Ammu', phone: '01811111111' });
+  assert.equal((await call('GET', '/auth/me', cust.accessToken)).emergencyContact.name, 'Ammu');
+  const sos = await call('POST', '/safety/sos', cust.accessToken, { tripId: active.id });
+  assert.equal(sos.emergencyNumber, '999');
+  assert.equal(sos.contactNotified, true);
+  const alerts = await call('GET', '/admin/sos?status=OPEN', admin.accessToken);
+  assert.ok(alerts.some((a: { id: string }) => a.id === sos.id));
+  assert.ok((await call('GET', '/admin/stats', admin.accessToken)).openSos >= 1);
+  await call('POST', `/admin/sos/${sos.id}/resolve`, admin.accessToken, { note: 'Called, all ok' });
+
+  // Fraud check: driver starts the trip far from the pickup
+  await call('POST', '/partner/location', driver.accessToken, { lat: 23.7, lng: 90.5 });
+  await finish(active.id, ['IN_PROGRESS']);
+  await new Promise((r) => setTimeout(r, 300));
+  const flags = await call('GET', '/admin/flags', admin.accessToken);
+  const flag = flags.find(
+    (f: { kind: string; tripCode: string }) =>
+      f.kind === 'START_FAR_FROM_PICKUP' && f.tripCode === active.code,
+  );
+  assert.ok(flag, 'far start flagged');
+  await call('POST', `/admin/flags/${flag.id}/resolve`, admin.accessToken);
+  await call('POST', '/partner/location', driver.accessToken, { lat: 23.733, lng: 90.417 });
+  await finish(active.id, ['COMPLETED']);
+  await assert.rejects(
+    call('POST', `/chat/${active.id}`, cust.accessToken, { body: 'hi' }),
+    /Chat is closed/,
+  );
+
+  // Nagad pays the trip
+  const nagad = await call('POST', `/trips/${active.id}/pay`, cust.accessToken, {
+    method: 'nagad',
+  });
+  assert.equal(nagad.gateway, 'nagad');
+  assert.match(nagad.url, /\/payments\/nagad\/mock/);
+  const nagadCb = await callback('nagad', new URL(nagad.url).searchParams.get('paymentID') ?? '');
+  assert.match(nagadCb.headers.get('location') ?? '', /payment=success/);
+  assert.equal((await call('GET', `/trips/${active.id}`, cust.accessToken)).paymentStatus, 'PAID');
+
+  // Card pays wallet dues (SSLCommerz posts the form back)
+  await call('POST', `/admin/wallets/${driver.me.id}/adjust`, admin.accessToken, {
+    amount: -(100_000 + (await call('GET', '/partner/wallet', driver.accessToken)).balance),
+    note: 'smoke dues',
+  });
+  const cardPay = await call('POST', '/partner/wallet/pay', driver.accessToken, {
+    amount: 100_000,
+    method: 'card',
+  });
+  const cardCb = await fetch(`${API}/payments/card/callback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ tran_id: cardPay.paymentID, status: 'VALID', val_id: 'x' }),
+    redirect: 'manual',
+  });
+  assert.match(cardCb.headers.get('location') ?? '', /payment=success/);
+  assert.equal((await call('GET', '/partner/wallet', driver.accessToken)).balance, 0);
+
+  // Payouts: earnings out to bKash, admin sends and marks paid
+  await call('POST', `/admin/wallets/${driver.me.id}/adjust`, admin.accessToken, {
+    amount: 50_000,
+    note: 'smoke earnings',
+  });
+  await assert.rejects(
+    call('POST', '/partner/payouts', driver.accessToken, {
+      amount: 5_000,
+      method: 'bkash',
+      account: '01712345678',
+    }),
+    /400/,
+  );
+  const payout = await call('POST', '/partner/payouts', driver.accessToken, {
+    amount: 30_000,
+    method: 'bkash',
+    account: '01712345678',
+  });
+  let w3 = await call('GET', '/partner/wallet', driver.accessToken);
+  assert.equal(w3.available, 20_000, 'pending payout kept aside');
+  await assert.rejects(
+    call('POST', '/partner/payouts', driver.accessToken, {
+      amount: 30_000,
+      method: 'nagad',
+      account: '01712345678',
+    }),
+    /withdraw up to/,
+  );
+  const queue = await call('GET', '/admin/payouts?status=PENDING', admin.accessToken);
+  assert.ok(queue.some((p: { id: string }) => p.id === payout.id));
+  await call('POST', `/admin/payouts/${payout.id}/paid`, admin.accessToken, {
+    reference: 'TRX123ABC',
+  });
+  w3 = await call('GET', '/partner/wallet', driver.accessToken);
+  assert.equal(w3.balance, 20_000);
+  assert.equal(w3.pendingPayouts, 0);
+
+  // Earnings report
+  const report = await call('GET', '/partner/reports?period=week', driver.accessToken);
+  assert.equal(report.days.length, 7);
+  assert.ok(report.trips >= 5);
+  assert.equal(report.net, report.gross - report.commission);
+
+  // Business account: apply, approve, team member books on the monthly bill
+  await assert.rejects(
+    call('POST', '/trips', cust.accessToken, {
+      vehicleType: 'CAR',
+      tripType: 'ONE_WAY',
+      ...pickup,
+      ...drop,
+      paymentMethod: 'INVOICE',
+    }),
+    /NO_BUSINESS_ACCOUNT/,
+  );
+  const biz = await call('POST', '/business', cust.accessToken, {
+    name: 'Karim Traders',
+    phone: '01912345678',
+    address: 'Mirpur, Dhaka',
+  });
+  assert.equal(biz.status, 'PENDING');
+  await call('POST', `/admin/businesses/${biz.id}/approve`, admin.accessToken, {
+    creditLimit: 2_000_000,
+  });
+  const memberPhone = `016${rand()}`;
+  const team = await call('POST', '/business/members', cust.accessToken, {
+    phone: memberPhone,
+    name: 'Office Staff',
+  });
+  assert.equal(team.members.length, 2);
+  const member = await login(memberPhone, 'Office Staff');
+  const memberMe = await call('GET', '/auth/me', member.accessToken);
+  assert.equal(memberMe.business.canInvoice, true);
+  assert.equal(memberMe.business.isOwner, false);
+  const bizTrip = await call('POST', '/trips', member.accessToken, {
+    vehicleType: 'CAR',
+    tripType: 'ONE_WAY',
+    ...pickup,
+    ...drop,
+    paymentMethod: 'INVOICE',
+  });
+  assert.equal(bizTrip.businessName, 'Karim Traders');
+  const w4 = (await call('GET', '/partner/wallet', driver.accessToken)).balance;
+  await call('POST', `/partner/requests/${bizTrip.id}/accept`, driver.accessToken);
+  await finish(bizTrip.id);
+  const bizDone = await call('GET', `/trips/${bizTrip.id}`, member.accessToken);
+  assert.equal(bizDone.paymentStatus, 'UNPAID');
+  assert.equal(bizDone.amountDue, 0, 'invoice trips are not paid in the app');
+  assert.equal(
+    (await call('GET', '/partner/wallet', driver.accessToken)).balance - w4,
+    bizDone.finalFare - bizDone.commission,
+    'driver paid into wallet right away',
+  );
+  const statement = await call('GET', '/business/statement', cust.accessToken);
+  assert.ok(statement.trips.some((t: { id: string }) => t.id === bizTrip.id));
+  assert.ok(statement.unpaid > 0);
+  await assert.rejects(call('GET', '/business/statement', member.accessToken), /403/);
+  await call('POST', `/admin/businesses/${biz.id}/mark-paid`, admin.accessToken, {
+    month: statement.month,
+  });
+  assert.equal(
+    (await call('GET', `/trips/${bizTrip.id}`, member.accessToken)).paymentStatus,
+    'PAID',
+  );
+
+  // Route insights: bid history on a long route → suggested fixed fare → one tap to fix
+  const ctg = { dropAddress: 'GEC, Chattogram', dropLat: 22.3593, dropLng: 91.8215 };
+  for (let i = 0; i < 5; i++) {
+    const t = await call('POST', '/trips', cust.accessToken, {
+      vehicleType: 'CAR',
+      tripType: 'ONE_WAY',
+      ...pickup,
+      ...ctg,
+    });
+    assert.equal(t.status, 'BIDDING');
+    const b = await call('POST', `/partner/requests/${t.id}/bid`, driver.accessToken, {
+      amount: t.minBid + i * 10_000,
+    });
+    if (i === 4) {
+      const view = await call('GET', `/trips/${t.id}`, cust.accessToken);
+      assert.ok(view.typicalFare > 0, 'customer sees the usual price on this route');
+    }
+    await call('POST', `/trips/${t.id}/bids/${b.id}/accept`, cust.accessToken);
+    await finish(t.id);
+  }
+  const insights = await call('GET', '/admin/insights/routes', admin.accessToken);
+  const route = insights.find(
+    (r: { vehicleType: string; fromArea: string; toArea: string }) =>
+      r.vehicleType === 'CAR' && [r.fromArea, r.toArea].includes('Chattogram'),
+  );
+  assert.ok(route && route.trips >= 5 && route.suggested > 0, 'route suggestion');
+  const faresBefore = await call('GET', '/fares/all', admin.accessToken);
+  const fixed = await call('POST', '/admin/insights/routes/fix', admin.accessToken, {
+    vehicleType: 'CAR',
+    fromArea: route.fromArea,
+    toArea: route.toArea,
+    fare: route.suggested,
+  });
+  const fixedQuote = await call(
+    'GET',
+    `/fares/quote?vehicleType=CAR&tripType=ONE_WAY&pickupLat=${pickup.pickupLat}&pickupLng=${pickup.pickupLng}&dropLat=${ctg.dropLat}&dropLng=${ctg.dropLng}`,
+  );
+  assert.equal(fixedQuote.pricingMode, 'FIXED');
+  assert.equal(fixedQuote.fare, route.suggested);
+  // Put the route back the way it was so the smoke test can run again.
+  const old = faresBefore.find((f: { id: string }) => f.id === fixed.id);
+  if (old) {
+    const { id: _id, vehicleType: _v, ...rest } = old;
+    await call('PATCH', `/fares/${fixed.id}`, admin.accessToken, rest);
+  } else {
+    await call('PATCH', `/fares/${fixed.id}`, admin.accessToken, { isActive: false });
+  }
+
+  // Too many cancellations pause new bookings
+  const flaky = await login(`015${rand()}`, 'Flaky');
+  for (let i = 0; i < 6; i++) {
+    const t = await call('POST', '/trips', flaky.accessToken, {
+      vehicleType: 'BIKE',
+      tripType: 'ONE_WAY',
+      ...pickup,
+      ...drop,
+    });
+    await call('POST', `/trips/${t.id}/cancel`, flaky.accessToken, {});
+  }
+  await assert.rejects(
+    call('POST', '/trips', flaky.accessToken, {
+      vehicleType: 'BIKE',
+      tripType: 'ONE_WAY',
+      ...pickup,
+      ...drop,
+    }),
+    /TOO_MANY_CANCELS/,
+  );
+
+  // Admin analytics
+  const analytics = await call('GET', '/admin/analytics?days=7', admin.accessToken);
+  assert.equal(analytics.days.length, 7);
+  assert.ok(analytics.totals.completed >= 5 && analytics.totals.commission > 0);
+  assert.ok(analytics.byVehicle.length >= 1);
+
+  console.log('✔ Phase 1 + 2 + 3 smoke test passed');
 }
 
 main().catch((error) => {

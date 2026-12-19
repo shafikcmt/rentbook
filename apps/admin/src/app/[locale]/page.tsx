@@ -6,6 +6,10 @@ import { money, number, useApi, useErrorText } from '@rentbook/ui/client';
 import {
   Ban,
   Banknote,
+  BanknoteArrowUp,
+  Building2,
+  Flag,
+  Siren,
   Car,
   CheckCircle2,
   Inbox,
@@ -21,9 +25,10 @@ import { Link } from '@/i18n/navigation';
 
 function Dashboard() {
   const t = useTranslations('admin');
+  const tOps = useTranslations('ops');
   const locale = useLocale();
   const errorText = useErrorText();
-  const { data, error, loading } = useApi<AdminStatsDto>('/admin/stats', { interval: 30_000 });
+  const { data, error, loading } = useApi<AdminStatsDto>('/admin/stats', { interval: 15_000 });
   if (loading) return <LoadingBlock />;
   if (error || !data) return <Alert variant="danger">{errorText(error)}</Alert>;
   const n = (v: number) => number(v, locale, 0);
@@ -77,6 +82,34 @@ function Dashboard() {
       alert: data.openTickets > 0,
     },
     {
+      label: tOps('sosOpen'),
+      value: n(data.openSos),
+      icon: Siren,
+      href: '/safety',
+      alert: data.openSos > 0,
+    },
+    {
+      label: tOps('flags'),
+      value: n(data.openFlags),
+      icon: Flag,
+      href: '/safety?tab=flags',
+      alert: data.openFlags > 0,
+    },
+    {
+      label: tOps('payouts'),
+      value: n(data.pendingPayouts),
+      icon: BanknoteArrowUp,
+      href: '/payouts',
+      alert: data.pendingPayouts > 0,
+    },
+    {
+      label: tOps('businesses'),
+      value: n(data.pendingBusinesses),
+      icon: Building2,
+      href: '/businesses?status=PENDING',
+      alert: data.pendingBusinesses > 0,
+    },
+    {
       label: t('totalDues'),
       value: money(data.totalDues, locale),
       icon: Wallet,
@@ -91,17 +124,28 @@ function Dashboard() {
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-      {cards.map((c) => (
-        <Link key={c.label} href={c.href}>
-          <StatCard
-            label={c.label}
-            value={c.value}
-            icon={<c.icon className="size-4" />}
-            className={`h-full transition hover:shadow-md ${c.alert ? 'border-amber-400 bg-amber-50' : ''}`}
-          />
+    <div className="flex flex-col gap-4">
+      {data.openSos > 0 ? (
+        <Link
+          href="/safety"
+          className="flex min-h-14 animate-pulse items-center gap-3 rounded-2xl bg-destructive px-4 py-3 font-semibold text-white"
+        >
+          <Siren className="size-5" />
+          {tOps('sosOpen')}: {n(data.openSos)}
         </Link>
-      ))}
+      ) : null}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+        {cards.map((c) => (
+          <Link key={c.label} href={c.href}>
+            <StatCard
+              label={c.label}
+              value={c.value}
+              icon={<c.icon className="size-4" />}
+              className={`h-full transition hover:shadow-md ${c.alert ? 'border-amber-400 bg-amber-50' : ''}`}
+            />
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }

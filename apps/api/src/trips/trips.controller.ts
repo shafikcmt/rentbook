@@ -46,9 +46,9 @@ export class TripsController {
     return this.trips.rateDriver(user.id, id, dto.stars, dto.comment);
   }
 
-  /** Start a bKash payment for a completed ONLINE trip. Returns the URL to open. */
+  /** Start an online payment (bKash, Nagad or card) for a completed ONLINE trip. Returns the URL to open. */
   @Post(':id/pay')
   pay(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: PayTripDto) {
-    return this.payments.startTripPayment(user.id, id, dto.returnTo ?? 'web');
+    return this.payments.startTripPayment(user.id, id, dto.returnTo ?? 'web', dto.method);
   }
 }

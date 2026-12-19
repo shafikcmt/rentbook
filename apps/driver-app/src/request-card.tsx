@@ -54,11 +54,17 @@ export function RequestCard({
         </View>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {trip.awayKm != null ? (
+          <Badge tone="primary" label={`📍 ${f(m.nearby.away, { km: num(trip.awayKm) })}`} />
+        ) : null}
         {trip.distanceKm ? <Badge label={`${num(trip.distanceKm)} ${m.common.km}`} /> : null}
         {trip.type === 'ROUND_TRIP' ? <Badge label={m.trip.roundTrip} /> : null}
         {trip.scheduledAt ? <Badge tone="primary" label={dateTime(trip.scheduledAt)} /> : null}
         {trip.paymentMethod === 'ONLINE' ? (
           <Badge tone="primary" label={m.booking.payMethodOnline} />
+        ) : null}
+        {trip.paymentMethod === 'INVOICE' ? (
+          <Badge tone="primary" label={`🏢 ${m.pay.invoice}`} />
         ) : null}
       </View>
       {trip.note ? <Muted style={{ fontSize: 13 }}>{trip.note}</Muted> : null}
@@ -76,6 +82,11 @@ export function RequestCard({
               <Text style={{ fontWeight: '800', fontSize: 15 }}>
                 {money(min)} – {money(max)}
               </Text>
+              {trip.typicalFare ? (
+                <Muted style={{ fontSize: 11 }}>
+                  {f(m.fair.typical, { amount: money(trip.typicalFare) })}
+                </Muted>
+              ) : null}
             </>
           ) : (
             <Text style={{ fontWeight: '800', fontSize: 20 }}>{money(trip.estimatedFare)}</Text>

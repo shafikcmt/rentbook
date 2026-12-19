@@ -192,6 +192,7 @@ export class SafetyService {
       void this.sms.send(
         onCall,
         `RentBook SOS ${trip.code}: ${user.name} (${role}, ${localBdPhone(user.phone)}) needs help.${map} ${link}`,
+        'SAFETY',
       );
     }
     // Then the user's trusted contact.
@@ -201,6 +202,7 @@ export class SafetyService {
       void this.sms.send(
         user.emergencyPhone,
         `RentBook: ${user.name} pressed SOS on trip ${trip.code}. Live trip: ${link}${map}. Call ${EMERGENCY_NUMBER} if needed.`,
+        'SAFETY',
       );
     }
     this.realtime.emitTripUpdate(tripId, 'trip:sos', { id: alert.id, role });

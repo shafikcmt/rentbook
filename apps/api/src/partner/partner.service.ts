@@ -367,6 +367,7 @@ export class PartnerService {
       void this.sms.send(
         trip.customer.phone,
         `RentBook ${trip.code}: driver ${trip.driver.name} (${localBdPhone(trip.driver.phone)}), ${trip.vehicle.registrationNumber}. Fare ${formatTaka(trip.finalFare ?? 0, 'en')}.`,
+        'TRIP',
       );
     }
     return dto;
@@ -563,6 +564,7 @@ export class PartnerService {
       void this.sms.send(
         updated.customer.phone,
         `RentBook receipt ${updated.code}: ${formatTaka(pays, 'en')} added to ${updated.business?.name ?? 'your business'} monthly bill. Thank you!`,
+        'TRIP',
       );
       void this.push.toUsers(
         [updated.customerId],
@@ -586,6 +588,7 @@ export class PartnerService {
         (isCash
           ? `. Paid cash ${formatTaka(pays, 'en')}. Thank you!`
           : `. Please pay ${formatTaka(pays, 'en')} online (bKash, Nagad or card) in the app. Thank you!`),
+      'TRIP',
     );
     void this.push.toUsers(
       [updated.customerId],
@@ -681,6 +684,7 @@ export class PartnerService {
     void this.sms.send(
       updated.customer.phone,
       `RentBook ${updated.code}: the driver could not come. We are finding you another driver.`,
+      'TRIP',
     );
     void this.push.toUsers(
       [updated.customerId],

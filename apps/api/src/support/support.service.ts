@@ -155,6 +155,7 @@ export class SupportService {
     void this.sms.send(
       t.user.phone,
       `RentBook support replied to ${t.code}. Open the app or website to read it.`,
+      'OTHER',
     );
     return toTicket(await this.find(id), true);
   }

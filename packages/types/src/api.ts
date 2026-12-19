@@ -13,6 +13,7 @@ import type {
   UserRole,
   VehicleType,
 } from './enums.js';
+import type { SmsPurpose, SmsStatus } from './sms.js';
 
 export type UserStatus = 'PENDING_VERIFICATION' | 'ACTIVE' | 'BLOCKED';
 export type VehicleStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'INACTIVE' | 'REJECTED';
@@ -585,4 +586,69 @@ export interface LeadDto {
 export interface Paged<T> {
   items: T[];
   total: number;
+}
+
+// ---------- SMS accounting (admin) ----------
+
+export interface SmsLogDto {
+  id: string;
+  phone: string;
+  purpose: SmsPurpose;
+  /** Text as sent; OTP codes are hidden. */
+  message: string;
+  parts: number;
+  /** Rate per part in poisha at the moment it was sent. */
+  rate: number;
+  cost: number;
+  status: SmsStatus;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface SmsRechargeDto {
+  id: string;
+  amount: number;
+  note: string | null;
+  createdAt: string;
+  by: string | null;
+}
+
+export interface SmsSummaryDto {
+  /** "2026-12", or "all". */
+  period: string;
+  /** Who sends: "bulksmsbd", "http" or "console" (test mode, OTP on screen). */
+  provider: string;
+  senderId: string | null;
+  /** Current rate per SMS part in poisha. */
+  rate: number;
+  totals: { sms: number; parts: number; cost: number; failed: number; test: number };
+  byPurpose: Array<{ purpose: SmsPurpose; sms: number; parts: number; cost: number }>;
+  days: Array<{ date: string; sms: number; cost: number }>;
+  /** All time: spent, recharged back, and still owed. */
+  ledger: { spent: number; recharged: number; due: number };
+  recharges: SmsRechargeDto[];
+  /** Months that have SMS, newest first ("2026-12"). */
+  months: string[];
+}
+
+export interface SmsBalanceDto {
+  /** Gateway account balance in poisha, or null when it can't be read. */
+  balance: number | null;
+  error: string | null;
+}
+
+export interface SmsGatewayViewDto {
+  enabled: boolean;
+  apiUrl: string;
+  senderId: string;
+  /** How numbers are written for the gateway. */
+  phoneFormat: '8801' | '01' | '+8801';
+  /** Poisha per SMS part. */
+  rate: number;
+  /** Last 4 characters of the saved API key, or null when none is saved. */
+  keyHint: string | null;
+  /** The saved key can't be read (server secret changed): type it again. */
+  keyUnreadable: boolean;
+  /** Used right now: gateway (Admin → SMS), bulksmsbd/http (.env) or console (test mode). */
+  active: 'gateway' | 'bulksmsbd' | 'http' | 'console';
 }

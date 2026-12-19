@@ -587,3 +587,51 @@ model Business {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 }
+
+// ---------------------------------------------------------------------------
+// SMS accounting: every SMS RentBook sends, and money recharged back to the SMS account.
+// ---------------------------------------------------------------------------
+
+enum SmsPurpose {
+  OTP
+  TRIP
+  PARTNER
+  INVITE
+  BUSINESS
+  SAFETY
+  REMINDER
+  ADMIN
+  OTHER
+}
+
+enum SmsStatus {
+  SENT
+  FAILED
+  TEST
+}
+
+model SmsLog {
+  id        String     @id @default(cuid())
+  phone     String
+  purpose   SmsPurpose @default(OTHER)
+  message   String // OTP codes are masked before saving
+  parts     Int        @default(1)
+  rate      Int        @default(0) // poisha per part when it was sent
+  cost      Int        @default(0) // poisha = parts × rate (0 for FAILED/TEST)
+  status    SmsStatus
+  provider  String
+  error     String?
+  createdAt DateTime   @default(now())
+
+  @@index([createdAt])
+}
+
+/** Money put back into the SMS account to cover RentBook's SMS cost. */
+model SmsRecharge {
+  id          String   @id @default(cuid())
+  amount      Int // poisha
+  note        String?
+  createdById String? // admin who recorded it
+  createdBy   String? // their name, kept for the history
+  createdAt   DateTime @default(now())
+}

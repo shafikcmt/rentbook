@@ -10,6 +10,7 @@ const KNOWN = [
   'TOO_MANY_CANCELS',
   'NO_BUSINESS_ACCOUNT',
   'BUSINESS_LIMIT_REACHED',
+  'SMS_FAILED',
 ] as const;
 
 /** Human message for an API error, translated where we know the code. */

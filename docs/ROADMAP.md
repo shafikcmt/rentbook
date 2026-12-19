@@ -68,15 +68,22 @@ The smallest product a real customer and a real driver can use end to end. Launc
 - ✅ Simple support tickets (customer/driver ↔ admin inbox)
 - ✅ Scheduled bookings with a push + SMS reminder 1 hour before
 - ⏳ Needs accounts before publishing: Expo/EAS project ID, Google Play developer account (see [DEPLOY.md](DEPLOY.md#6-mobile-apps-expo-eas))
-- Later: Nagad / card, background location when the app is closed, in-app chat
+- ✅ Done in Phase 3: Nagad / card, background location when the app is closed, in-app chat
 
-## Phase 3: Scale & trust
+## Phase 3: Scale & trust ✅
 
-- Smart matching (nearest available vehicle with PostGIS), surge-free fair pricing rules
-- Fixed fares for popular long routes once enough bid data exists
-- Corporate / business accounts for regular goods delivery
-- Driver payouts, reports and invoices, admin analytics
-- Fraud checks, SOS button, trip sharing
+- ✅ Nagad and card (SSLCommerz) next to bKash for trip payments and driver dues; every gateway has a test (mock) page until keys are set
+- ✅ Driver location keeps going when the app is closed (Android foreground service / iOS background mode), stops when the driver goes offline
+- ✅ In-app customer ↔ driver chat with quick replies, unread counts and push; admin can read a trip's chat
+- ✅ Smart matching: nearest vehicles first (PostGIS), first wave of 5 drivers then everyone after 45 s; "X vehicles nearby · arrives in ~Y min" before booking; driver sees how far the pickup is
+- ✅ Surge-free fair pricing: same fare at rush hour and in rain; bids marked good / fair / above usual against the typical price on that route
+- ✅ Admin → Routes: popular bidding routes with the median accepted bid, one click turns a route into a fixed fare
+- ✅ Business accounts: company applies, admin approves and sets a bill limit, team members book on a monthly bill, monthly statement + mark paid
+- ✅ Driver payouts to bKash / Nagad (min ৳100), admin payout queue; earnings report (today / 7 / 30 days) with CSV download; printable trip receipts
+- ✅ Admin analytics: trips, revenue, commission, new users, cancellations per day, by vehicle and payment method
+- ✅ Fraud checks: start / complete far from the pin, impossible speed, many cancels or releases → flags for admin; too many customer cancels pause booking for a day
+- ✅ Safety: SOS button (call 999 or alert the RentBook team + emergency contact by SMS), live trip sharing link for family (`/share/<token>`), admin safety inbox
+- ⏳ Needs accounts before going live: Nagad merchant + keys, SSLCommerz store, see [DEPLOY.md](DEPLOY.md#3-api-environment-deployenv)
 
 ## Differentiators (what makes RentBook different)
 

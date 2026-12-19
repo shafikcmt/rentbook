@@ -449,6 +449,7 @@ export const en = {
       fb_domain_verification: 'Facebook domain verification',
       support_phone: 'Support phone',
       whatsapp_phone: 'WhatsApp number',
+      safety_phone: 'Safety on-call phone (gets SOS alerts)',
       referral_discount: 'Referral first-ride discount (poisha)',
       default_negative_limit: 'Default due limit (poisha)',
       long_trip_km: 'Bidding starts above (km)',

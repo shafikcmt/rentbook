@@ -443,6 +443,7 @@ export const bn: Messages = {
       fb_domain_verification: 'ফেসবুক ডোমেইন ভেরিফিকেশন',
       support_phone: 'সাপোর্ট ফোন',
       whatsapp_phone: 'হোয়াটসঅ্যাপ নম্বর',
+      safety_phone: 'নিরাপত্তা অন-কল ফোন (SOS অ্যালার্ট পাবে)',
       referral_discount: 'রেফারেলে প্রথম ট্রিপের ছাড় (পয়সা)',
       default_negative_limit: 'ডিফল্ট বকেয়া সীমা (পয়সা)',
       long_trip_km: 'যত কিমির বেশি হলে বিড',

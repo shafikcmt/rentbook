@@ -48,21 +48,23 @@ NEXT_PUBLIC_PARTNER_URL=https://partner.rentbook.com.bd
 
 ## 3. API environment (`deploy/.env`)
 
-| Variable                                                                                  | What to put                                                                    |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `API_DOMAIN`                                                                              | `api.rentbook.com.bd`                                                          |
-| `POSTGRES_PASSWORD`                                                                       | A long random password                                                         |
-| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`                                                 | Two different long random strings (`openssl rand -hex 32`)                     |
-| `API_PUBLIC_URL`                                                                          | `https://api.rentbook.com.bd`                                                  |
-| `WEB_URL`                                                                                 | `https://rentbook.com.bd`                                                      |
-| `PARTNER_URL`                                                                             | `https://partner.rentbook.com.bd`                                              |
-| `CORS_ORIGINS`                                                                            | The three website URLs, comma separated                                        |
-| `SUPER_ADMIN_PHONE`                                                                       | Your phone number (used by the seed)                                           |
-| `SMS_PROVIDER`, `SMS_API_KEY`, `SMS_SENDER_ID`                                            | `bulksmsbd` + your key and sender ID (or `http` + `SMS_HTTP_URL`)              |
-| `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_BASE_URL` | From the bKash merchant (tokenized checkout) account; live base URL from bKash |
-| `BARIKOI_API_KEY` (optional)                                                              | Address autocomplete for Bangladesh                                            |
-| `GOOGLE_MAPS_API_KEY` (optional)                                                          | Exact road distance (Distance Matrix API)                                      |
-| `EXPO_ACCESS_TOKEN` (optional)                                                            | Expo push access token (expo.dev → Access tokens) if push security is enabled  |
+| Variable                                                                                                                               | What to put                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `API_DOMAIN`                                                                                                                           | `api.rentbook.com.bd`                                                                                 |
+| `POSTGRES_PASSWORD`                                                                                                                    | A long random password                                                                                |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`                                                                                              | Two different long random strings (`openssl rand -hex 32`)                                            |
+| `API_PUBLIC_URL`                                                                                                                       | `https://api.rentbook.com.bd`                                                                         |
+| `WEB_URL`                                                                                                                              | `https://rentbook.com.bd`                                                                             |
+| `PARTNER_URL`                                                                                                                          | `https://partner.rentbook.com.bd`                                                                     |
+| `CORS_ORIGINS`                                                                                                                         | The three website URLs, comma separated                                                               |
+| `SUPER_ADMIN_PHONE`                                                                                                                    | Your phone number (used by the seed)                                                                  |
+| `SMS_PROVIDER`, `SMS_API_KEY`, `SMS_SENDER_ID`                                                                                         | `bulksmsbd` + your key and sender ID (or `http` + `SMS_HTTP_URL`)                                     |
+| `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_BASE_URL`                                              | From the bKash merchant (tokenized checkout) account; live base URL from bKash                        |
+| `NAGAD_MERCHANT_ID`, `NAGAD_MERCHANT_NUMBER`, `NAGAD_PG_PUBLIC_KEY`, `NAGAD_MERCHANT_PRIVATE_KEY`, `NAGAD_BASE_URL`, `NAGAD_SERVER_IP` | From the Nagad merchant account (keys as PEM text with `\n`); the VPS IP must be whitelisted by Nagad |
+| `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_BASE_URL`                                                              | SSLCommerz store for card payments; live URL `https://securepay.sslcommerz.com`                       |
+| `BARIKOI_API_KEY` (optional)                                                                                                           | Address autocomplete for Bangladesh                                                                   |
+| `GOOGLE_MAPS_API_KEY` (optional)                                                                                                       | Exact road distance (Distance Matrix API)                                                             |
+| `EXPO_ACCESS_TOKEN` (optional)                                                                                                         | Expo push access token (expo.dev → Access tokens) if push security is enabled                         |
 
 > ⚠️ Never go live with `SMS_PROVIDER=console`: it shows the OTP on screen and is for testing only.
 
@@ -89,6 +91,9 @@ Tracking scripts load only on the public website, never in the admin or partner 
 - [ ] Super admin phone seeded, log in to the admin panel
 - [ ] Fares checked in Admin → Fares
 - [ ] bKash live credentials, test one due payment from the partner panel
+- [ ] Nagad and SSLCommerz live credentials (or leave empty to hide nothing: mock pages are for testing only), test one trip payment each
+- [ ] Safety phone set in Admin → Settings (`safety_phone`), test the SOS button once
+- [ ] Driver app: allow location "all the time" on a real phone and check the map keeps moving with the app closed
 - [ ] Pixel/GTM IDs in Admin → Settings, test with Meta "Test events" and GTM preview
 - [ ] Database + uploads backup cron
 

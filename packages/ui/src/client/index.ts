@@ -13,3 +13,4 @@ export { ChatLog, TripChatButton } from './trip-chat';
 export { EmergencyContactCard, ShareTripButton, SosButton } from './safety';
 export { PayMethodPicker, gatewayColor } from './pay-methods';
 export { MiniBars, ShareBars, type BarDatum } from './bars';
+export { InviteShare } from './invite-share';

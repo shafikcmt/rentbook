@@ -6,6 +6,7 @@ import {
   api,
   dateTime,
   FileUpload,
+  InviteShare,
   localPhone,
   money,
   number,
@@ -17,6 +18,7 @@ import {
 import { Check, Phone, UserPlus, Users } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useProfile } from './partner-context';
 import { vehicleIcons } from './vehicle-icons';
 
 function Stat({ label, s }: { label: string; s: FleetStatDto }) {
@@ -71,6 +73,8 @@ export function FleetManager({
   const [assigning, setAssigning] = useState<VehicleDto | null>(null);
   const [inviting, setInviting] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<{ name: string; phone: string } | null>(null);
+  const me = useProfile().data?.me;
   const [form, setForm] = useState({
     name: '',
     phone: '',
@@ -110,6 +114,7 @@ export function FleetManager({
     );
     if (res) {
       setInviting(false);
+      setSharing({ name: form.name.trim(), phone: form.phone.trim() });
       setForm({ name: '', phone: '', licenseNumber: '', licensePhotoUrl: null });
     }
   };
@@ -212,9 +217,17 @@ export function FleetManager({
                   </Button>
                 </div>
               ) : (
-                <Button variant="ghost" onClick={() => setRemoving(d.id)}>
-                  {t('fleet.remove')}
-                </Button>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <Button
+                    variant="outline"
+                    onClick={() => setSharing({ name: d.name, phone: d.phone })}
+                  >
+                    {t('invite.sendLink')}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setRemoving(d.id)}>
+                    {t('fleet.remove')}
+                  </Button>
+                </div>
               )}
             </div>
             {removing === d.id ? (
@@ -303,6 +316,12 @@ export function FleetManager({
             <Alert variant="danger">{errorText(action.error)}</Alert>
           ) : null}
         </div>
+      </Sheet>
+
+      <Sheet open={!!sharing} onClose={() => setSharing(null)} title={t('invite.title')}>
+        {sharing ? (
+          <InviteShare name={sharing.name} phone={sharing.phone} owner={me?.name || undefined} />
+        ) : null}
       </Sheet>
 
       <Sheet open={inviting} onClose={() => setInviting(false)} title={t('fleet.addDriver')}>

@@ -174,6 +174,17 @@ export function localBdPhone(phone: string): string {
   return phone.startsWith('+88') ? phone.slice(3) : phone;
 }
 
+/** Partner-site login link that opens with the driver's number already filled in. */
+export function partnerLoginLink(partnerUrl: string, locale: string, phone: string): string {
+  return `${partnerUrl.replace(/\/$/, '')}/${locale}?phone=${localBdPhone(phone)}`;
+}
+
+/** WhatsApp chat with a Bangladeshi number and a ready-made message. */
+export function whatsappLink(phone: string, text: string): string {
+  const normalized = normalizeBdPhone(phone) ?? phone;
+  return `https://wa.me/${normalized.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+}
+
 /** Stars are whole numbers from 1 to 5. */
 export function isValidStars(stars: number): boolean {
   return Number.isInteger(stars) && stars >= 1 && stars <= 5;

@@ -896,6 +896,19 @@ export const en = {
       'Your owner’s dues passed the limit. Ask the owner to pay so you get trips again.',
     open: 'My fleet',
   },
+  invite: {
+    title: 'Send the login link',
+    body: 'Send {name} this message so they can log in right away.',
+    adminMessage:
+      'Hello {name}, your RentBook driver account is ready.\nLog in here: {link}\nUse your mobile number {phone}; you will get an OTP code. Use the same number in the RentBook Driver app.',
+    fleetMessage:
+      'Hello {name}, {owner} added you as a driver on RentBook.\nLog in here: {link}\nUse your mobile number {phone}; you will get an OTP code. Use the same number in the RentBook Driver app.',
+    whatsapp: 'Send on WhatsApp',
+    copy: 'Copy message',
+    copied: 'Copied',
+    share: 'Share',
+    sendLink: 'Send link',
+  },
   errors: {
     WALLET_BLOCKED: 'Your dues passed the limit. Pay with bKash, Nagad or card to get trips again.',
     NOT_APPROVED: 'Your account is waiting for approval.',

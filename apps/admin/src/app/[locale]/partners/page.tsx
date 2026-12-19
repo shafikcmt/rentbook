@@ -2,7 +2,7 @@
 
 import type { AdminPartnerDto } from '@rentbook/types';
 import { Alert, Button, EmptyState, Input, LoadingBlock, Segmented } from '@rentbook/ui';
-import { useApi, useErrorText } from '@rentbook/ui/client';
+import { InviteShare, useApi, useErrorText } from '@rentbook/ui/client';
 import { Search, UserPlus, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useDeferredValue, useState } from 'react';
@@ -21,14 +21,14 @@ function Partners() {
   if (query.trim()) params.set('q', query.trim());
   const { data, error, loading, setData } = useApi<AdminPartnerDto[]>(`/admin/partners?${params}`);
   const [adding, setAdding] = useState(false);
-  const [added, setAdded] = useState(false);
+  const [added, setAdded] = useState<AdminPartnerDto | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end">
         <Button
           onClick={() => {
-            setAdded(false);
+            setAdded(null);
             setAdding(true);
           }}
         >
@@ -36,13 +36,18 @@ function Partners() {
           {t('admin.addDriver')}
         </Button>
       </div>
-      {added ? <Alert variant="success">{t('admin.driverAdded')}</Alert> : null}
+      {added ? (
+        <div className="flex flex-col gap-3">
+          <Alert variant="success">{t('admin.driverAdded')}</Alert>
+          <InviteShare name={added.name} phone={added.phone} />
+        </div>
+      ) : null}
       <AddDriverSheet
         open={adding}
         onClose={() => setAdding(false)}
         onAdded={(p) => {
           setAdding(false);
-          setAdded(true);
+          setAdded(p);
           setData([p, ...(data ?? []).filter((x) => x.id !== p.id)]);
         }}
       />

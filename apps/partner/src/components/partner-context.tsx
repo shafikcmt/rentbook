@@ -1,6 +1,6 @@
 'use client';
 
-import type { PartnerProfileDto } from '@rentbook/types';
+import { normalizeBdPhone, type PartnerProfileDto } from '@rentbook/types';
 import { Alert, Button, Card, LoadingBlock } from '@rentbook/ui';
 import { LoginForm, useApi, useAuth, useErrorText, type ApiState } from '@rentbook/ui/client';
 import { Clock, ShieldAlert } from 'lucide-react';
@@ -34,7 +34,7 @@ function Centered({ children }: { children: ReactNode }) {
 export function PartnerGate({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const { me, loading } = useAuth();
+  const { me, loading, signOut } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const profile = useApi<PartnerProfileDto>(me ? `/partner/profile?u=${me.id}` : null);
@@ -42,11 +42,28 @@ export function PartnerGate({ children }: { children: ReactNode }) {
   const isPartner = roles.includes('OWNER') || roles.includes('DRIVER');
   const onApply = pathname.startsWith('/apply');
 
+  // A driver's invite link (?phone=) is for that number: if this browser is logged in as
+  // someone else (often the admin testing the link), log out so the driver can log in.
+  const linkPhone =
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('phone');
+  const otherAccount =
+    !!me &&
+    !!linkPhone &&
+    normalizeBdPhone(linkPhone) !== null &&
+    normalizeBdPhone(linkPhone) !== me.phone;
   useEffect(() => {
-    if (profile.data && !isPartner && !onApply) router.replace('/apply');
-  }, [profile.data, isPartner, onApply, router]);
+    if (otherAccount) signOut();
+  }, [otherAccount, signOut]);
 
-  if (loading) return <LoadingBlock />;
+  const approved = isPartner && profile.data?.me.status === 'ACTIVE';
+  useEffect(() => {
+    if (otherAccount) return;
+    if (profile.data && !isPartner && !onApply) router.replace('/apply');
+    // Already approved (e.g. added by an admin): no sign-up form, straight to the panel.
+    if (approved && onApply) router.replace('/');
+  }, [profile.data, isPartner, approved, onApply, otherAccount, router]);
+
+  if (loading || otherAccount) return <LoadingBlock />;
   if (!me) {
     return (
       <Centered>

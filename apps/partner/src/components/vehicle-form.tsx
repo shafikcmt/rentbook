@@ -47,12 +47,29 @@ export function vehicleBody(v: VehicleInput) {
 export const vehicleComplete = (v: VehicleInput) =>
   v.registrationNumber.trim().length >= 4 && v.photoUrls.length > 0 && v.paperUrls.length > 0;
 
+export interface VehicleErrors {
+  registrationNumber?: string;
+  photoUrls?: string;
+  paperUrls?: string;
+}
+
+/** Per-field messages for the parts of a vehicle that are required. */
+export function vehicleErrors(v: VehicleInput, msg: (key: keyof VehicleErrors) => string) {
+  const errors: VehicleErrors = {};
+  if (v.registrationNumber.trim().length < 4) errors.registrationNumber = msg('registrationNumber');
+  if (v.photoUrls.length === 0) errors.photoUrls = msg('photoUrls');
+  if (v.paperUrls.length === 0) errors.paperUrls = msg('paperUrls');
+  return errors;
+}
+
 export function VehicleForm({
   value,
   onChange,
+  errors = {},
 }: {
   value: VehicleInput;
   onChange: (v: VehicleInput) => void;
+  errors?: VehicleErrors;
 }) {
   const t = useTranslations();
   const set = (patch: Partial<VehicleInput>) => onChange({ ...value, ...patch });
@@ -84,7 +101,7 @@ export function VehicleForm({
           })}
         </div>
       </div>
-      <Field label={t('partner.apply.registrationNumber')}>
+      <Field label={t('partner.apply.registrationNumber')} error={errors.registrationNumber}>
         <Input
           value={value.registrationNumber}
           onChange={(e) => set({ registrationNumber: e.target.value.toUpperCase() })}
@@ -144,12 +161,16 @@ export function VehicleForm({
         values={value.photoUrls}
         onChange={(photoUrls) => set({ photoUrls })}
         required
+        hint={t('partner.apply.vehiclePhotosHint')}
+        error={errors.photoUrls}
       />
       <MultiUpload
         label={t('partner.apply.vehiclePapers')}
         values={value.paperUrls}
         onChange={(paperUrls) => set({ paperUrls })}
         required
+        hint={t('partner.apply.vehiclePapersHint')}
+        error={errors.paperUrls}
       />
     </div>
   );

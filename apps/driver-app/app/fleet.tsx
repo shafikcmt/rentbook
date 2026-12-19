@@ -1,6 +1,7 @@
 import {
   api,
   Badge,
+  config,
   Banner,
   Button,
   Card,
@@ -18,10 +19,18 @@ import {
   useI18n,
   vehicleEmoji,
 } from '@rentbook/mobile';
-import type { FleetDto, FleetStatDto, VehicleDto } from '@rentbook/types';
+import {
+  localBdPhone,
+  partnerLoginLink,
+  whatsappLink,
+  type FleetDto,
+  type FleetStatDto,
+  type VehicleDto,
+} from '@rentbook/types';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, RefreshControl, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, Share, Text, View } from 'react-native';
+import { useProfile } from '@/profile';
 
 function Stats({ today, month }: { today: FleetStatDto; month: FleetStatDto }) {
   const { m, f, money, num } = useI18n();
@@ -43,8 +52,18 @@ function Stats({ today, month }: { today: FleetStatDto; month: FleetStatDto }) {
 
 /** Owner's fleet: who drives which vehicle, earnings per vehicle and driver, add drivers. */
 export default function FleetScreen() {
-  const { m, f } = useI18n();
+  const { m, f, locale } = useI18n();
   const router = useRouter();
+  const owner = useProfile().data?.me.name ?? '';
+  const [sharing, setSharing] = useState<{ name: string; phone: string } | null>(null);
+  const shareText = sharing
+    ? f(m.invite.fleetMessage, {
+        name: sharing.name,
+        owner,
+        phone: localBdPhone(sharing.phone),
+        link: partnerLoginLink(config().partnerUrl, locale, sharing.phone),
+      })
+    : '';
   const errorText = useErrorText();
   const fleet = useApi<FleetDto>('/partner/fleet', { interval: 30_000 });
   const action = useAction();
@@ -76,6 +95,7 @@ export default function FleetScreen() {
     );
     if (res) {
       setInviting(false);
+      setSharing({ name: form.name.trim(), phone: form.phone.trim() });
       setForm({ name: '', phone: '', licenseNumber: '' });
     }
   };
@@ -191,6 +211,11 @@ export default function FleetScreen() {
                       style={{ flex: 1 }}
                     />
                     <Button
+                      variant="outline"
+                      title={m.invite.sendLink}
+                      onPress={() => setSharing({ name: d.name, phone: d.phone })}
+                    />
+                    <Button
                       variant="ghost"
                       title={m.fleet.remove}
                       onPress={() => setRemoving(d.id)}
@@ -244,6 +269,22 @@ export default function FleetScreen() {
         {action.error && assigning ? (
           <Banner tone="danger">{errorText(action.error)}</Banner>
         ) : null}
+      </Sheet>
+
+      <Sheet open={!!sharing} onClose={() => setSharing(null)} title={m.invite.title}>
+        <Muted>{f(m.invite.body, { name: sharing?.name ?? '' })}</Muted>
+        <Card>
+          <Text>{shareText}</Text>
+        </Card>
+        <Button
+          title={`💬 ${m.invite.whatsapp}`}
+          onPress={() => sharing && void Linking.openURL(whatsappLink(sharing.phone, shareText))}
+        />
+        <Button
+          variant="outline"
+          title={m.invite.share}
+          onPress={() => void Share.share({ message: shareText })}
+        />
       </Sheet>
 
       <Sheet open={inviting} onClose={() => setInviting(false)} title={m.fleet.addDriver}>

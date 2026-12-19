@@ -6,6 +6,7 @@ import {
   api,
   dateTime,
   fileUrl,
+  InviteShare,
   localPhone,
   money,
   RatingBadge,
@@ -70,6 +71,7 @@ export function PartnerCard({
   const action = useAction();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const [sharing, setSharing] = useState(false);
   const pending =
     partner.status === 'PENDING_VERIFICATION' ||
     partner.vehicles.some((v) => v.status === 'PENDING_APPROVAL');
@@ -152,17 +154,27 @@ export function PartnerCard({
               {t('admin.unblock')}
             </Button>
           ) : (
-            <Button
-              variant="ghost"
-              className="text-destructive"
-              onClick={() => void run(`/admin/users/${partner.id}/status`, { status: 'BLOCKED' })}
-              disabled={action.busy}
-            >
-              {t('admin.block')}
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setSharing(!sharing)}>
+                {t('invite.sendLink')}
+              </Button>
+              <Button
+                variant="ghost"
+                className="text-destructive"
+                onClick={() => void run(`/admin/users/${partner.id}/status`, { status: 'BLOCKED' })}
+                disabled={action.busy}
+              >
+                {t('admin.block')}
+              </Button>
+            </>
           )}
         </div>
       </div>
+      {sharing ? (
+        <div className="mt-4">
+          <InviteShare name={partner.name} phone={partner.phone} owner={partner.fleetOwner?.name} />
+        </div>
+      ) : null}
 
       <div className="mt-4 flex flex-wrap gap-3">
         <Doc url={partner.nidPhotoUrl} label={`${t('admin.nid')} ${partner.nidNumber ?? ''}`} />

@@ -16,6 +16,8 @@ import {
   isWalletOverLimit,
   nearestDistrict,
   normalizeBdPhone,
+  partnerLoginLink,
+  whatsappLink,
   settleTrip,
   suggestedBidRange,
 } from '../src/index.js';
@@ -129,4 +131,15 @@ test('ratings average and reminders', () => {
 test('commission is whole taka', () => {
   assert.equal(calculateCommission(53200, 12), 6400); // 63.84 → 64 taka
   assert.equal(calculateCommission(180000, 12), 21600);
+});
+
+test('driver invite links', () => {
+  assert.equal(
+    partnerLoginLink('https://p.example/', 'bn', '+8801712345678'),
+    'https://p.example/bn?phone=01712345678',
+  );
+  assert.equal(
+    whatsappLink('01712345678', 'হ্যালো link'),
+    `https://wa.me/8801712345678?text=${encodeURIComponent('হ্যালো link')}`,
+  );
 });

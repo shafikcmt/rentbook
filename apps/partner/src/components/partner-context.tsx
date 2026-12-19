@@ -59,7 +59,14 @@ export function PartnerGate({ children }: { children: ReactNode }) {
         <Card className="p-6">
           <h1 className="text-xl font-bold">{t('auth.title')}</h1>
           <p className="mb-5 mt-1 text-sm text-muted-foreground">{t('auth.subtitle')}</p>
-          <LoginForm onDone={() => void profile.reload()} />
+          <LoginForm
+            initialPhone={
+              typeof window === 'undefined'
+                ? null
+                : new URLSearchParams(window.location.search).get('phone')
+            }
+            onDone={() => void profile.reload()}
+          />
         </Card>
       </Centered>
     );

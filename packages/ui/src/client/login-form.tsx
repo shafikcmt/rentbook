@@ -28,6 +28,7 @@ export function LoginForm({
   onDone,
   submitLabel,
   header,
+  initialPhone,
 }: {
   askName?: boolean;
   referralCode?: string;
@@ -36,11 +37,15 @@ export function LoginForm({
   onDone?: (me: MeDto, isNew: boolean) => void;
   submitLabel?: string;
   header?: ReactNode;
+  /** Pre-fill the number, e.g. from a driver's invite link (?phone=) */
+  initialPhone?: string | null;
 }) {
   const t = useTranslations('auth');
   const errorText = useErrorText();
   const { signIn } = useAuth();
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(() =>
+    initialPhone && normalizeBdPhone(initialPhone) ? initialPhone : '',
+  );
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'phone' | 'code'>('phone');

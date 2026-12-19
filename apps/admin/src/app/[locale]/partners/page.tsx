@@ -21,6 +21,7 @@ function Partners() {
   if (query.trim()) params.set('q', query.trim());
   const { data, error, loading, setData } = useApi<AdminPartnerDto[]>(`/admin/partners?${params}`);
   const [adding, setAdding] = useState(false);
+  const [removed, setRemoved] = useState<string | null>(null);
   const [added, setAdded] = useState<AdminPartnerDto | null>(null);
 
   return (
@@ -41,6 +42,9 @@ function Partners() {
           <Alert variant="success">{t('admin.driverAdded')}</Alert>
           <InviteShare name={added.name} phone={added.phone} />
         </div>
+      ) : null}
+      {removed ? (
+        <Alert variant="success">{t('admin.partnerDeleted', { name: removed })}</Alert>
       ) : null}
       <AddDriverSheet
         open={adding}
@@ -83,6 +87,10 @@ function Partners() {
             key={p.id}
             partner={p}
             onChange={(next) => setData(data.map((x) => (x.id === next.id ? next : x)))}
+            onRemoved={(gone) => {
+              setRemoved(gone.name);
+              setData(data.filter((x) => x.id !== gone.id));
+            }}
           />
         ))
       ) : (

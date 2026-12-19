@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -20,6 +21,8 @@ import { SafetyService } from '../safety/safety.service';
 import {
   AdjustDto,
   AdminAddDriverDto,
+  AdminEditPartnerDto,
+  AdminEditVehicleDto,
   AssignDto,
   CancelDto,
   FixRouteDto,
@@ -58,6 +61,27 @@ export class AdminController {
   @Post('partners')
   addDriver(@Body() dto: AdminAddDriverDto) {
     return this.admin.addDriver(dto);
+  }
+
+  @Patch('partners/:id')
+  editPartner(@Param('id') id: string, @Body() dto: AdminEditPartnerDto) {
+    return this.admin.updatePartner(id, dto);
+  }
+
+  /** Deletes someone without history; deactivates anyone with trips or money records. */
+  @Delete('partners/:id')
+  removePartner(@Param('id') id: string) {
+    return this.admin.removePartner(id);
+  }
+
+  @Patch('vehicles/:id')
+  editVehicle(@Param('id') id: string, @Body() dto: AdminEditVehicleDto) {
+    return this.admin.updateVehicle(id, dto);
+  }
+
+  @Delete('vehicles/:id')
+  removeVehicle(@Param('id') id: string) {
+    return this.admin.removeVehicle(id);
   }
 
   @Post('partners/:id/approve')

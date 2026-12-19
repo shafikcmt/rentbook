@@ -13,6 +13,7 @@ const empty = {
   nidNumber: '',
   licenseNumber: '',
   drivesSelf: 'yes' as 'yes' | 'no',
+  withVehicle: 'no' as 'yes' | 'no',
   type: 'CAR' as VehicleType,
   registrationNumber: '',
   brand: '',
@@ -42,10 +43,11 @@ export function AddDriverSheet({
   const [f, setF] = useState(empty);
   const set = (patch: Partial<typeof empty>) => setF({ ...f, ...patch });
   const goods = f.type === 'PICKUP' || f.type === 'TRUCK';
+  const withVehicle = f.withVehicle === 'yes';
   const ready =
     f.name.trim().length >= 2 &&
     !!normalizeBdPhone(f.phone) &&
-    f.registrationNumber.trim().length >= 4;
+    (!withVehicle || f.registrationNumber.trim().length >= 4);
 
   const submit = async () => {
     const res = await action.run(() =>
@@ -56,16 +58,18 @@ export function AddDriverSheet({
           nidNumber: f.nidNumber.trim() || undefined,
           licenseNumber: f.licenseNumber.trim() || undefined,
           drivesSelf: f.drivesSelf === 'yes',
-          vehicle: {
-            type: f.type,
-            registrationNumber: f.registrationNumber.trim(),
-            brand: f.brand.trim() || undefined,
-            model: f.model.trim() || undefined,
-            color: f.color.trim() || undefined,
-            capacityKg: goods && f.capacityKg ? Number(f.capacityKg) : undefined,
-            photoUrls: f.photoUrls,
-            paperUrls: f.paperUrls,
-          },
+          vehicle: withVehicle
+            ? {
+                type: f.type,
+                registrationNumber: f.registrationNumber.trim(),
+                brand: f.brand.trim() || undefined,
+                model: f.model.trim() || undefined,
+                color: f.color.trim() || undefined,
+                capacityKg: goods && f.capacityKg ? Number(f.capacityKg) : undefined,
+                photoUrls: f.photoUrls,
+                paperUrls: f.paperUrls,
+              }
+            : undefined,
         },
       }),
     );
@@ -117,82 +121,94 @@ export function AddDriverSheet({
             { value: 'no', label: t('partner.apply.OWNER') },
           ]}
         />
-        <div>
-          <div className="mb-1.5 text-sm font-medium">{t('partner.apply.vehicleType')}</div>
-          <div className="grid grid-cols-5 gap-1.5">
-            {Object.values(VehicleType).map((type) => {
-              const Icon = vehicleIcons[type];
-              return (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => set({ type })}
-                  className={cn(
-                    'flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border text-[11px] font-medium',
-                    f.type === type
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-border text-muted-foreground',
-                  )}
-                >
-                  <Icon className="size-5" />
-                  {t(`vehicles.${type}`)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <Field label={t('partner.apply.registrationNumber')}>
-          <Input
-            value={f.registrationNumber}
-            onChange={(e) => set({ registrationNumber: e.target.value.toUpperCase() })}
-            placeholder={t('partner.apply.registrationPlaceholder')}
-            maxLength={40}
-          />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t('partner.apply.brand')} optional={t('common.optional')}>
-            <Input
-              value={f.brand}
-              onChange={(e) => set({ brand: e.target.value })}
-              maxLength={40}
-            />
-          </Field>
-          <Field label={t('partner.apply.model')} optional={t('common.optional')}>
-            <Input
-              value={f.model}
-              onChange={(e) => set({ model: e.target.value })}
-              maxLength={40}
-            />
-          </Field>
-          <Field label={t('partner.apply.color')} optional={t('common.optional')}>
-            <Input
-              value={f.color}
-              onChange={(e) => set({ color: e.target.value })}
-              maxLength={30}
-            />
-          </Field>
-          {goods ? (
-            <Field label={t('partner.apply.capacityKg')} optional={t('common.optional')}>
+        <Segmented
+          value={f.withVehicle}
+          onChange={(withVehicle) => set({ withVehicle })}
+          options={[
+            { value: 'no', label: t('admin.noVehicle') },
+            { value: 'yes', label: t('admin.withVehicle') },
+          ]}
+        />
+        {withVehicle ? (
+          <>
+            <div>
+              <div className="mb-1.5 text-sm font-medium">{t('partner.apply.vehicleType')}</div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {Object.values(VehicleType).map((type) => {
+                  const Icon = vehicleIcons[type];
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => set({ type })}
+                      className={cn(
+                        'flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border text-[11px] font-medium',
+                        f.type === type
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-border text-muted-foreground',
+                      )}
+                    >
+                      <Icon className="size-5" />
+                      {t(`vehicles.${type}`)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <Field label={t('partner.apply.registrationNumber')}>
               <Input
-                type="number"
-                inputMode="numeric"
-                value={f.capacityKg}
-                onChange={(e) => set({ capacityKg: e.target.value })}
-                min={0}
+                value={f.registrationNumber}
+                onChange={(e) => set({ registrationNumber: e.target.value.toUpperCase() })}
+                placeholder={t('partner.apply.registrationPlaceholder')}
+                maxLength={40}
               />
             </Field>
-          ) : null}
-        </div>
-        <MultiUpload
-          label={`${t('partner.apply.vehiclePhotos')} (${t('common.optional')})`}
-          values={f.photoUrls}
-          onChange={(photoUrls) => set({ photoUrls })}
-        />
-        <MultiUpload
-          label={`${t('partner.apply.vehiclePapers')} (${t('common.optional')})`}
-          values={f.paperUrls}
-          onChange={(paperUrls) => set({ paperUrls })}
-        />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t('partner.apply.brand')} optional={t('common.optional')}>
+                <Input
+                  value={f.brand}
+                  onChange={(e) => set({ brand: e.target.value })}
+                  maxLength={40}
+                />
+              </Field>
+              <Field label={t('partner.apply.model')} optional={t('common.optional')}>
+                <Input
+                  value={f.model}
+                  onChange={(e) => set({ model: e.target.value })}
+                  maxLength={40}
+                />
+              </Field>
+              <Field label={t('partner.apply.color')} optional={t('common.optional')}>
+                <Input
+                  value={f.color}
+                  onChange={(e) => set({ color: e.target.value })}
+                  maxLength={30}
+                />
+              </Field>
+              {goods ? (
+                <Field label={t('partner.apply.capacityKg')} optional={t('common.optional')}>
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    value={f.capacityKg}
+                    onChange={(e) => set({ capacityKg: e.target.value })}
+                    min={0}
+                  />
+                </Field>
+              ) : null}
+            </div>
+            <MultiUpload
+              label={`${t('partner.apply.vehiclePhotos')} (${t('common.optional')})`}
+              values={f.photoUrls}
+              onChange={(photoUrls) => set({ photoUrls })}
+            />
+            <MultiUpload
+              label={`${t('partner.apply.vehiclePapers')} (${t('common.optional')})`}
+              values={f.paperUrls}
+              onChange={(paperUrls) => set({ paperUrls })}
+            />
+          </>
+        ) : null}
         {action.error ? <Alert variant="danger">{errorText(action.error)}</Alert> : null}
         <Button size="lg" disabled={!ready || action.busy} onClick={() => void submit()}>
           {t('admin.addDriver')}

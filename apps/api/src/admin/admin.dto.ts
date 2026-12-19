@@ -69,7 +69,26 @@ export class AdminAddDriverDto {
   /** false = owner only, someone else drives */
   @IsBoolean() drivesSelf: boolean;
 
+  /** Optional: owners can add their vehicles themselves on the partner site */
+  @IsOptional()
   @ValidateNested()
   @Type(() => VehicleInputDto)
-  vehicle: VehicleInputDto;
+  vehicle?: VehicleInputDto;
+}
+
+export class AdminEditPartnerDto {
+  @IsOptional() @IsString() @Length(2, 60) name?: string;
+  @IsOptional() @IsString() @Matches(/^(\+?88)?01[3-9]\d{8}$/) phone?: string;
+  @IsOptional() @IsString() @Matches(/^(\d{10,17})?$/) nidNumber?: string;
+  @IsOptional() @IsString() @MaxLength(30) licenseNumber?: string;
+}
+
+export class AdminEditVehicleDto {
+  @IsOptional() @IsIn(Object.values(VehicleType)) type?: VehicleType;
+  @IsOptional() @IsString() @Length(4, 40) registrationNumber?: string;
+  @IsOptional() @IsString() @MaxLength(40) brand?: string;
+  @IsOptional() @IsString() @MaxLength(40) model?: string;
+  @IsOptional() @IsString() @MaxLength(30) color?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(60) seats?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(60000) capacityKg?: number | null;
 }

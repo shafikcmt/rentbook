@@ -5,6 +5,7 @@ import {
   formatTaka,
   localBdPhone,
   normalizeBdPhone,
+  type AdminPartnerDto,
   type AdminStatsDto,
   type AdminWalletDto,
   type LeadDto,
@@ -12,7 +13,7 @@ import {
   type PayoutDto,
   type TripDto,
 } from '@rentbook/types';
-import type { AdminAddDriverDto } from './admin.dto';
+import type { AdminAddDriverDto, AdminEditPartnerDto, AdminEditVehicleDto } from './admin.dto';
 import type {
   Prisma,
   RoleName,
@@ -212,13 +213,13 @@ export class AdminService {
 
   /**
    * Add a driver/owner from the admin panel (field sign-ups). The admin has seen the papers,
-   * so the account and the vehicle are approved now. The driver logs in later with an OTP.
+   * so the account (and the vehicle, if given) is approved now. They log in later with an OTP.
    */
   async addDriver(dto: AdminAddDriverDto) {
     const phone = normalizeBdPhone(dto.phone);
     if (!phone) throw new BadRequestException('Enter a valid Bangladeshi mobile number');
-    const regNo = dto.vehicle.registrationNumber.trim().toUpperCase();
-    if (await this.prisma.vehicle.findUnique({ where: { registrationNumber: regNo } }))
+    const regNo = dto.vehicle?.registrationNumber.trim().toUpperCase();
+    if (regNo && (await this.prisma.vehicle.findUnique({ where: { registrationNumber: regNo } })))
       throw new BadRequestException('This vehicle is already registered');
 
     const { user } = await this.auth.findOrCreateByPhone(phone, dto.name);
@@ -248,22 +249,25 @@ export class AdminService {
           create: { userId: user.id, roleId: role.id },
         });
       }
-      await tx.vehicle.create({
-        data: {
-          type: v.type,
-          status: 'ACTIVE',
-          registrationNumber: regNo,
-          brand: v.brand?.trim() || null,
-          model: v.model?.trim() || null,
-          color: v.color?.trim() || null,
-          seats: v.seats ?? null,
-          capacityKg: v.capacityKg ?? null,
-          photoUrls: v.photoUrls,
-          paperUrls: v.paperUrls,
-          ownerId: user.id,
-          driverId: dto.drivesSelf ? user.id : null,
-        },
-      });
+      // Vehicle is optional: owners can add their own vehicles (and papers) from the partner site.
+      if (v && regNo) {
+        await tx.vehicle.create({
+          data: {
+            type: v.type,
+            status: 'ACTIVE',
+            registrationNumber: regNo,
+            brand: v.brand?.trim() || null,
+            model: v.model?.trim() || null,
+            color: v.color?.trim() || null,
+            seats: v.seats ?? null,
+            capacityKg: v.capacityKg ?? null,
+            photoUrls: v.photoUrls,
+            paperUrls: v.paperUrls,
+            ownerId: user.id,
+            driverId: dto.drivesSelf ? user.id : null,
+          },
+        });
+      }
       await this.wallet.ensure(user.id, tx);
     });
     void this.sms.send(
@@ -271,6 +275,141 @@ export class AdminService {
       'RentBook: your driver account is ready. Install the RentBook Driver app, log in with this number and go online.',
     );
     return this.partner(user.id);
+  }
+
+  /** Fix a partner's name, number or papers' numbers. */
+  async updatePartner(userId: string, dto: AdminEditPartnerDto) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    let phone: string | undefined;
+    if (dto.phone !== undefined) {
+      const normalized = normalizeBdPhone(dto.phone);
+      if (!normalized) throw new BadRequestException('Enter a valid Bangladeshi mobile number');
+      if (normalized !== user.phone) {
+        if (await this.prisma.user.findUnique({ where: { phone: normalized } }))
+          throw new BadRequestException('Another account already uses this number');
+        phone = normalized;
+      }
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(phone ? { phone } : {}),
+        ...(dto.nidNumber !== undefined ? { nidNumber: dto.nidNumber.trim() || null } : {}),
+        ...(dto.licenseNumber !== undefined
+          ? { licenseNumber: dto.licenseNumber.trim() || null }
+          : {}),
+      },
+    });
+    return this.partner(userId);
+  }
+
+  /**
+   * Remove a partner. Someone with no trips or money records is deleted for good; anyone with
+   * history is deactivated instead (blocked, vehicles off), so receipts and accounts stay right.
+   */
+  async removePartner(
+    userId: string,
+  ): Promise<{ result: 'deleted' | 'deactivated'; partner?: AdminPartnerDto }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { roles: { include: { role: true } } },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.roles.some((r) => r.role.name === 'SUPER_ADMIN' || r.role.name === 'ADMIN'))
+      throw new BadRequestException('Admins cannot be removed here');
+    const active = await this.prisma.trip.count({
+      where: {
+        OR: [{ driverId: userId }, { customerId: userId }],
+        status: { in: [...ACTIVE_TRIP_STATUSES, ...OPEN_TRIP_STATUSES] },
+      },
+    });
+    if (active) throw new BadRequestException('Wait until their current trip is finished');
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.updateMany({ where: { fleetOwnerId: userId }, data: { fleetOwnerId: null } });
+        await tx.user.updateMany({ where: { referredById: userId }, data: { referredById: null } });
+        await tx.vehicle.updateMany({ where: { driverId: userId }, data: { driverId: null } });
+        await tx.vehicle.deleteMany({ where: { ownerId: userId } });
+        await tx.user.delete({ where: { id: userId } });
+      });
+      return { result: 'deleted' };
+    } catch (e) {
+      // P2003: still referenced by trips, bids, payments, ratings… → keep the history.
+      if ((e as { code?: string }).code !== 'P2003') throw e;
+    }
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { status: 'BLOCKED', fleetOwnerId: null },
+      }),
+      this.prisma.user.updateMany({
+        where: { fleetOwnerId: userId },
+        data: { fleetOwnerId: null },
+      }),
+      this.prisma.vehicle.updateMany({
+        where: { ownerId: userId },
+        data: { status: 'INACTIVE', isOnline: false, driverId: null },
+      }),
+      this.prisma.vehicle.updateMany({
+        where: { driverId: userId },
+        data: { driverId: null, isOnline: false },
+      }),
+    ]);
+    return { result: 'deactivated', partner: await this.partner(userId) };
+  }
+
+  /** Fix a vehicle's details. */
+  async updateVehicle(vehicleId: string, dto: AdminEditVehicleDto) {
+    const vehicle = await this.prisma.vehicle.findUnique({ where: { id: vehicleId } });
+    if (!vehicle) throw new NotFoundException('Vehicle not found');
+    let registrationNumber: string | undefined;
+    if (dto.registrationNumber !== undefined) {
+      registrationNumber = dto.registrationNumber.trim().toUpperCase();
+      if (registrationNumber !== vehicle.registrationNumber) {
+        const taken = await this.prisma.vehicle.findUnique({ where: { registrationNumber } });
+        if (taken) throw new BadRequestException('This vehicle is already registered');
+      }
+    }
+    const opt = (x: string | undefined) => (x === undefined ? undefined : x.trim() || null);
+    await this.prisma.vehicle.update({
+      where: { id: vehicleId },
+      data: {
+        ...(dto.type ? { type: dto.type } : {}),
+        ...(registrationNumber ? { registrationNumber } : {}),
+        brand: opt(dto.brand),
+        model: opt(dto.model),
+        color: opt(dto.color),
+        ...(dto.seats !== undefined ? { seats: dto.seats } : {}),
+        ...(dto.capacityKg !== undefined ? { capacityKg: dto.capacityKg } : {}),
+      },
+    });
+    return this.partner(vehicle.ownerId);
+  }
+
+  /** Delete a vehicle with no trips or bids; one with history is set inactive instead. */
+  async removeVehicle(vehicleId: string) {
+    const vehicle = await this.prisma.vehicle.findUnique({ where: { id: vehicleId } });
+    if (!vehicle) throw new NotFoundException('Vehicle not found');
+    const [trips, bids] = await Promise.all([
+      this.prisma.trip.count({ where: { vehicleId } }),
+      this.prisma.bid.count({ where: { vehicleId } }),
+    ]);
+    if (trips || bids) {
+      const active = await this.prisma.trip.count({
+        where: { vehicleId, status: { in: ACTIVE_TRIP_STATUSES } },
+      });
+      if (active) throw new BadRequestException('Wait until the current trip is finished');
+      await this.prisma.vehicle.update({
+        where: { id: vehicleId },
+        data: { status: 'INACTIVE', isOnline: false },
+      });
+    } else {
+      await this.prisma.vehicle.delete({ where: { id: vehicleId } });
+    }
+    return this.partner(vehicle.ownerId);
   }
 
   /** Approve a partner and their waiting vehicles in one tap. */

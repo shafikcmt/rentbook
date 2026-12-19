@@ -1,6 +1,6 @@
 'use client';
 
-import type { AdminPartnerDto } from '@rentbook/types';
+import type { AdminPartnerDto, VehicleDto } from '@rentbook/types';
 import { Alert, Badge, Button, Card, Sheet, Textarea } from '@rentbook/ui';
 import {
   api,
@@ -16,6 +16,7 @@ import {
 import { FileText, Phone } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { EditPartnerSheet, EditVehicleSheet } from './edit-partner-sheets';
 import { vehicleIcons } from './vehicle-icons';
 
 function Doc({ url, label }: { url: string | null; label: string }) {
@@ -61,9 +62,12 @@ const V_VARIANT = {
 export function PartnerCard({
   partner,
   onChange,
+  onRemoved,
 }: {
   partner: AdminPartnerDto;
   onChange: (p: AdminPartnerDto) => void;
+  /** Called after the partner was deleted for good */
+  onRemoved?: (p: AdminPartnerDto) => void;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -72,6 +76,35 @@ export function PartnerCard({
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [sharing, setSharing] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editVehicle, setEditVehicle] = useState<VehicleDto | null>(null);
+  const [confirm, setConfirm] = useState<'partner' | string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const removePartner = async () => {
+    const res = await action.run(() =>
+      api<{ result: 'deleted' | 'deactivated'; partner?: AdminPartnerDto }>(
+        `/admin/partners/${partner.id}`,
+        { method: 'DELETE' },
+      ),
+    );
+    if (!res) return;
+    setConfirm(null);
+    if (res.result === 'deleted') onRemoved?.(partner);
+    else if (res.partner) {
+      onChange(res.partner);
+      setNotice(t('admin.partnerDeactivated', { name: partner.name }));
+    }
+  };
+  const removeVehicle = async (id: string) => {
+    const res = await action.run(() =>
+      api<AdminPartnerDto>(`/admin/vehicles/${id}`, { method: 'DELETE' }),
+    );
+    if (res) {
+      setConfirm(null);
+      onChange(res);
+    }
+  };
   const pending =
     partner.status === 'PENDING_VERIFICATION' ||
     partner.vehicles.some((v) => v.status === 'PENDING_APPROVAL');
@@ -133,6 +166,9 @@ export function PartnerCard({
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setEditing(true)}>
+            {t('admin.editPartner')}
+          </Button>
           {pending ? (
             <>
               <Button variant="outline" onClick={() => setRejectOpen(true)} disabled={action.busy}>
@@ -168,8 +204,58 @@ export function PartnerCard({
               </Button>
             </>
           )}
+          <Button
+            variant="ghost"
+            className="text-destructive"
+            onClick={() => setConfirm('partner')}
+            disabled={action.busy}
+          >
+            {t('admin.removePartner')}
+          </Button>
         </div>
       </div>
+      {notice ? (
+        <Alert variant="warning" className="mt-4">
+          {notice}
+        </Alert>
+      ) : null}
+      {confirm === 'partner' ? (
+        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-destructive/30 bg-red-500/5 p-4">
+          <p className="text-sm">{t('admin.removePartnerConfirm', { name: partner.name })}</p>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setConfirm(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={action.busy}
+              onClick={() => void removePartner()}
+            >
+              {t('admin.removePartner')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {editing ? (
+        <EditPartnerSheet
+          partner={partner}
+          onClose={() => setEditing(false)}
+          onSaved={(p) => {
+            setEditing(false);
+            onChange(p);
+          }}
+        />
+      ) : null}
+      {editVehicle ? (
+        <EditVehicleSheet
+          vehicle={editVehicle}
+          onClose={() => setEditVehicle(null)}
+          onSaved={(p) => {
+            setEditVehicle(null);
+            onChange(p);
+          }}
+        />
+      ) : null}
       {sharing ? (
         <div className="mt-4">
           <InviteShare name={partner.name} phone={partner.phone} owner={partner.fleetOwner?.name} />
@@ -228,6 +314,38 @@ export function PartnerCard({
                 </Button>
               </div>
             ) : null}
+            {confirm === v.id ? (
+              <div className="mt-3 flex flex-col gap-2 rounded-xl bg-red-500/5 p-3">
+                <p className="text-sm">
+                  {t('admin.removeVehicleConfirm', { reg: v.registrationNumber })}
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => setConfirm(null)}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    disabled={action.busy}
+                    onClick={() => void removeVehicle(v.id)}
+                  >
+                    {t('admin.removePartner')}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 flex gap-2">
+                <Button variant="outline" onClick={() => setEditVehicle(v)}>
+                  {t('admin.editVehicle')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="text-destructive"
+                  onClick={() => setConfirm(v.id)}
+                >
+                  {t('admin.removePartner')}
+                </Button>
+              </div>
+            )}
           </div>
         );
       })}

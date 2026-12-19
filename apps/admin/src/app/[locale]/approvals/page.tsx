@@ -33,6 +33,7 @@ function Approvals() {
                 : data.filter((x) => x.id !== next.id),
             );
           }}
+          onRemoved={(gone) => setData(data.filter((x) => x.id !== gone.id))}
         />
       ))}
     </div>

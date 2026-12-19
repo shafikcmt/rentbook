@@ -732,6 +732,34 @@ async function fleetSmoke(
   fleet = await call('DELETE', `/partner/fleet/drivers/${fd.id}`, owner.accessToken);
   assert.equal(fleet.vehicles[0].driver, null);
   await call('POST', '/partner/online', owner.accessToken, { online: false });
+
+  // Admin edits: fix the vehicle's details; someone with trips is only deactivated
+  const edited = await call('PATCH', `/admin/vehicles/${vehicleId}`, adminToken, {
+    brand: 'Tata',
+    color: 'Blue',
+  });
+  assert.equal(edited.vehicles[0].brand, 'Tata');
+  const gone = await call('DELETE', `/admin/partners/${added.id}`, adminToken);
+  assert.equal(gone.result, 'deactivated');
+  assert.equal(gone.partner.status, 'BLOCKED');
+  assert.equal(gone.partner.vehicles[0].status, 'INACTIVE');
+
+  // Owner added without a vehicle; edit, then delete for good (no history)
+  const bare = await call('POST', '/admin/partners', adminToken, {
+    name: 'Bare Owner',
+    phone: `015${rand()}`,
+    drivesSelf: false,
+  });
+  assert.equal(bare.vehicles.length, 0);
+  const newPhone = `015${rand()}`;
+  const renamed = await call('PATCH', `/admin/partners/${bare.id}`, adminToken, {
+    name: 'Bare Owner 2',
+    phone: newPhone,
+  });
+  assert.equal(renamed.name, 'Bare Owner 2');
+  assert.equal(renamed.phone, `+88${newPhone}`);
+  const deleted = await call('DELETE', `/admin/partners/${bare.id}`, adminToken);
+  assert.equal(deleted.result, 'deleted');
 }
 
 main().catch((error) => {

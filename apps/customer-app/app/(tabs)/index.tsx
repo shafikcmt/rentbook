@@ -12,12 +12,19 @@ import {
   Screen,
   Segmented,
   useAction,
+  useApi,
   useAuth,
   useErrorText,
   useI18n,
   vehicleEmoji,
 } from '@rentbook/mobile';
-import { VehicleType, type QuoteDto, type TripDto, type TripType } from '@rentbook/types';
+import {
+  VehicleType,
+  type NearbyDto,
+  type QuoteDto,
+  type TripDto,
+  type TripType,
+} from '@rentbook/types';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -53,7 +60,11 @@ export default function BookScreen() {
   const [slot, setSlot] = useState<string | null>(null);
   const [waitHours, setWaitHours] = useState(2);
   const [note, setNote] = useState('');
-  const [payMethod, setPayMethod] = useState<'CASH' | 'ONLINE'>('CASH');
+  const [payMethod, setPayMethod] = useState<'CASH' | 'ONLINE' | 'INVOICE'>('CASH');
+  const business = me?.business?.canInvoice ? me.business : null;
+  const nearby = useApi<NearbyDto>(
+    pickup ? `/nearby?vehicleType=${vehicle}&lat=${pickup.lat}&lng=${pickup.lng}` : null,
+  );
   const [quoted, setQuoted] = useState<{ key: string; quote: QuoteDto } | null>(null);
   const slots = useMemo(() => laterSlots(), []);
   const quoteAction = useAction();
@@ -256,6 +267,21 @@ export default function BookScreen() {
         />
       </Field>
 
+      {nearby.data ? (
+        <View style={{ gap: 4 }}>
+          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>
+            {nearby.data.count ? '🟢 ' : '⚪ '}
+            {nearby.data.count
+              ? f(m.nearby.found, {
+                  count: num(nearby.data.count),
+                  minutes: num(nearby.data.etaMinutes ?? 0),
+                })
+              : m.nearby.none}
+          </Text>
+          <Muted style={{ fontSize: 12 }}>✅ {m.nearby.noSurge}</Muted>
+        </View>
+      ) : null}
+
       {!quote ? (
         <>
           {quoteAction.error ? <Banner tone="danger">{errorText(quoteAction.error)}</Banner> : null}
@@ -319,11 +345,17 @@ export default function BookScreen() {
                 {
                   value: 'ONLINE',
                   label: m.booking.payMethodOnline,
-                  hint: m.booking.payMethodOnlineHint,
+                  hint: m.pay.onlineHint,
                 },
+                ...(business
+                  ? [{ value: 'INVOICE' as const, label: m.pay.invoice, hint: business.name }]
+                  : []),
               ]}
             />
           </Field>
+          {payMethod === 'INVOICE' && business ? (
+            <Banner tone="info">{f(m.pay.invoiceHint, { name: business.name })}</Banner>
+          ) : null}
           {bookAction.error ? <Banner tone="danger">{errorText(bookAction.error)}</Banner> : null}
           <Button
             size="lg"

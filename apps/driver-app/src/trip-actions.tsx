@@ -9,14 +9,16 @@ import {
   Muted,
   RatingText,
   Sheet,
+  SosButton,
   StarInput,
+  TripChatButton,
   TripStatusBadge,
   useAction,
   useErrorText,
   useI18n,
   vehicleEmoji,
 } from '@rentbook/mobile';
-import type { TripDto, TripStatus } from '@rentbook/types';
+import { CHAT_OPEN_STATUSES, type TripDto, type TripStatus } from '@rentbook/types';
 import { useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 
@@ -106,7 +108,8 @@ export function TripActions({
         <RatingText rating={trip.customer?.rating} count={trip.customer?.ratingCount} />
       </View>
 
-      {trip.status === 'COMPLETED' && trip.paymentMethod === 'ONLINE' ? (
+      {trip.status === 'COMPLETED' && trip.paymentMethod === 'INVOICE' ? null : trip.status ===
+          'COMPLETED' && trip.paymentMethod === 'ONLINE' ? (
         trip.paymentStatus === 'PAID' ? (
           <Banner tone="success">
             {f(m.partner.paidOnlineDone, { amount: money(total - trip.commission) })}
@@ -130,6 +133,13 @@ export function TripActions({
         <Banner tone="success" title={f(m.partner.collectCash, { amount: money(collect) })} />
       ) : trip.paymentMethod === 'ONLINE' ? (
         <Muted style={{ fontSize: 12 }}>📱 {m.partner.customerPaysOnline}</Muted>
+      ) : null}
+      {trip.paymentMethod === 'INVOICE' ? (
+        <Muted style={{ fontSize: 12 }}>
+          🏢 {trip.businessName ? f(m.pay.invoiceTrip, { name: trip.businessName }) : ''}
+          {' · '}
+          {m.pay.billedMonthly}
+        </Muted>
       ) : null}
 
       {trip.status === 'COMPLETED' && !trip.myRating && !rated ? (
@@ -172,6 +182,17 @@ export function TripActions({
               onPress={() => openMaps(nav.lat, nav.lng)}
             />
           </View>
+          {(CHAT_OPEN_STATUSES as readonly string[]).includes(trip.status) ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TripChatButton
+                tripId={trip.id}
+                role="driver"
+                otherName={trip.customer?.name ?? m.chat.customer}
+                unread={trip.unreadMessages ?? 0}
+              />
+              <SosButton tripId={trip.id} />
+            </View>
+          ) : null}
           {isRound && trip.status === 'IN_PROGRESS' ? (
             <Button
               variant="outline"

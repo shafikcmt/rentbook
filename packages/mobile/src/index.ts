@@ -30,3 +30,11 @@ export { registerForPush, unregisterPush, onNotificationTap } from './push';
 export { StarInput, RatingText } from './stars';
 export { SupportCenter } from './support';
 export { TripStatusBadge, vehicleEmoji } from './status';
+export { TripChatButton } from './chat';
+export {
+  EmergencyContactCard,
+  PayMethodPicker,
+  ShareTripButton,
+  SosButton,
+  gatewayColor,
+} from './safety';

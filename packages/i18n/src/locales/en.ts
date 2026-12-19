@@ -606,6 +606,9 @@ export const en = {
     goOffline: 'Go offline',
     bgOn: 'Location is shared even when the app is closed, until you go offline.',
     bgAsk: 'Allow location “all the time” so you keep getting trips with the app closed.',
+    bgNotifTitle: 'RentBook Partner is online',
+    bgNotifBody: 'Sharing your location so customers can find you.',
+    bgAllow: 'Allow',
     earnings: 'Earnings',
   },
   chat: {

@@ -1,6 +1,26 @@
 import { api } from '@rentbook/mobile';
 import * as Location from 'expo-location';
+import * as TaskManager from 'expo-task-manager';
 import { useEffect, useState } from 'react';
+import { AppState, Platform } from 'react-native';
+
+/** Background task that keeps sending the driver's position while the app is closed. */
+export const LOCATION_TASK = 'rentbook-driver-location';
+
+const canRunInBackground = Platform.OS !== 'web';
+
+if (canRunInBackground) {
+  TaskManager.defineTask<{ locations: Location.LocationObject[] }>(
+    LOCATION_TASK,
+    async ({ data, error }) => {
+      if (error || !data?.locations?.length) return;
+      const last = data.locations[data.locations.length - 1]!;
+      await api('/partner/location', {
+        body: { lat: last.coords.latitude, lng: last.coords.longitude },
+      }).catch(() => undefined);
+    },
+  );
+}
 
 export async function currentPosition(): Promise<{ lat: number; lng: number } | null> {
   try {
@@ -13,39 +33,94 @@ export async function currentPosition(): Promise<{ lat: number; lng: number } | 
   }
 }
 
+/** Stop the background updates (going offline, or online status changed elsewhere). */
+export async function stopBackgroundLocation() {
+  if (!canRunInBackground) return;
+  const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
+  if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
+}
+
+export type LocationMode = 'off' | 'foreground' | 'background';
+
 /**
  * While online, keep the server updated with this phone's position:
  * every ~10 s / 30 m during a trip (customer's live map), every ~2 min otherwise (nearby matching).
+ *
+ * With "allow all the time" permission it runs as an Android foreground service, so it keeps
+ * going when the app is closed. Without it, it falls back to updates while the app is open.
  */
-export function useLiveLocation(online: boolean, onTrip: boolean) {
-  const [sharing, setSharing] = useState(false);
+export function useLiveLocation(
+  online: boolean,
+  onTrip: boolean,
+  notification: { title: string; body: string },
+) {
+  const [mode, setMode] = useState<LocationMode>('off');
+  const [retry, setRetry] = useState(0);
+  const { title, body } = notification;
+
   useEffect(() => {
-    if (!online) return;
+    if (!online) {
+      void stopBackgroundLocation();
+      return;
+    }
     let sub: Location.LocationSubscription | null = null;
     let cancelled = false;
+    const options = {
+      accuracy: onTrip ? Location.Accuracy.High : Location.Accuracy.Balanced,
+      timeInterval: onTrip ? 10_000 : 120_000,
+      distanceInterval: onTrip ? 30 : 300,
+    };
     void (async () => {
-      const perm = await Location.requestForegroundPermissionsAsync().catch(() => null);
-      if (cancelled || perm?.status !== 'granted') return;
-      sub = await Location.watchPositionAsync(
-        {
-          accuracy: onTrip ? Location.Accuracy.High : Location.Accuracy.Balanced,
-          timeInterval: onTrip ? 10_000 : 120_000,
-          distanceInterval: onTrip ? 30 : 300,
-        },
-        (pos) => {
-          setSharing(true);
-          void api('/partner/location', {
-            body: { lat: pos.coords.latitude, lng: pos.coords.longitude },
-          }).catch(() => undefined);
-        },
-      );
+      const fg = await Location.requestForegroundPermissionsAsync().catch(() => null);
+      if (cancelled || fg?.status !== 'granted') return;
+
+      if (canRunInBackground) {
+        const bg = await Location.requestBackgroundPermissionsAsync().catch(() => null);
+        if (cancelled) return;
+        if (bg?.status === 'granted') {
+          const started = await Location.startLocationUpdatesAsync(LOCATION_TASK, {
+            ...options,
+            showsBackgroundLocationIndicator: true,
+            pausesUpdatesAutomatically: false,
+            foregroundService: {
+              notificationTitle: title,
+              notificationBody: body,
+              notificationColor: '#0f9d58',
+              killServiceOnDestroy: false,
+            },
+          })
+            .then(() => true)
+            .catch(() => false);
+          if (started) {
+            if (!cancelled) setMode('background');
+            return;
+          }
+        }
+      }
+
+      sub = await Location.watchPositionAsync(options, (pos) => {
+        setMode('foreground');
+        void api('/partner/location', {
+          body: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+        }).catch(() => undefined);
+      });
       if (cancelled) sub.remove();
     })();
     return () => {
       cancelled = true;
       sub?.remove();
-      setSharing(false);
+      setMode('off');
     };
-  }, [online, onTrip]);
-  return sharing;
+  }, [online, onTrip, title, body, retry]);
+
+  // Came back from the phone settings: try background mode again.
+  useEffect(() => {
+    if (mode !== 'foreground') return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setRetry((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, [mode]);
+
+  return { mode };
 }

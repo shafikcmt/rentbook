@@ -4,14 +4,19 @@ import {
   Button,
   Card,
   colors,
+  gatewayColor,
   Input,
   Loading,
   Muted,
+  PayMethodPicker,
   RatingText,
   Row,
   Screen,
   Sheet,
+  ShareTripButton,
+  SosButton,
   StarInput,
+  TripChatButton,
   TripMap,
   useAction,
   useApi,
@@ -22,8 +27,11 @@ import {
 import {
   ACTIVE_TRIP_STATUSES,
   canCustomerCancel,
+  CHAT_OPEN_STATUSES,
+  priceFairness,
   type BidDto,
   type OnlinePaymentStart,
+  type PaymentGateway,
   type TripDto,
 } from '@rentbook/types';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -31,8 +39,25 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Linking, RefreshControl, Text, View } from 'react-native';
 
-function BidRow({ bid, onPick, busy }: { bid: BidDto; onPick: () => void; busy: boolean }) {
+function BidRow({
+  bid,
+  onPick,
+  busy,
+  typical,
+}: {
+  bid: BidDto;
+  onPick: () => void;
+  busy: boolean;
+  typical: number | null | undefined;
+}) {
   const { m, f, money, num } = useI18n();
+  const fairness = typical ? priceFairness(bid.amount, typical) : null;
+  const fairColor =
+    fairness === 'low'
+      ? colors.successText
+      : fairness === 'high'
+        ? colors.warningText
+        : colors.muted;
   return (
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -52,6 +77,11 @@ function BidRow({ bid, onPick, busy }: { bid: BidDto; onPick: () => void; busy: 
         </View>
         <View style={{ alignItems: 'flex-end', gap: 6 }}>
           <Text style={{ fontSize: 18, fontWeight: '800' }}>{money(bid.amount)}</Text>
+          {fairness ? (
+            <Text style={{ fontSize: 11, fontWeight: '700', color: fairColor }}>
+              {m.fair[fairness]}
+            </Text>
+          ) : null}
           <Button size="sm" title={m.trip.acceptBid} busy={busy} onPress={onPick} />
         </View>
       </View>
@@ -78,6 +108,7 @@ export default function TripScreen() {
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
   const [payResult, setPayResult] = useState<string | null>(payment ?? null);
+  const [method, setMethod] = useState<PaymentGateway>('bkash');
 
   if (loading)
     return (
@@ -100,7 +131,7 @@ export default function TripScreen() {
 
   const pay = async () => {
     const res = await action.run(() =>
-      api<OnlinePaymentStart>(`/trips/${trip.id}/pay`, { body: { returnTo: 'app' } }),
+      api<OnlinePaymentStart>(`/trips/${trip.id}/pay`, { body: { returnTo: 'app', method } }),
     );
     if (!res) return;
     const result = await WebBrowser.openAuthSessionAsync(res.url, 'rentbook://');
@@ -139,13 +170,15 @@ export default function TripScreen() {
       {action.error ? <Banner tone="danger">{errorText(action.error)}</Banner> : null}
 
       {trip.amountDue ? (
-        <Card style={{ borderColor: colors.bkash, borderWidth: 1.5 }}>
+        <Card style={{ borderColor: gatewayColor[method], borderWidth: 1.5 }}>
           <Text style={{ fontSize: 16, fontWeight: '700' }}>{m.trip.payTitle}</Text>
           <Row label={m.trip.amountDue} value={money(trip.amountDue)} strong />
+          <Muted style={{ fontSize: 12 }}>{m.pay.choose}</Muted>
+          <PayMethodPicker value={method} onChange={setMethod} />
           <Button
             size="lg"
-            variant="bkash"
-            title={f(m.trip.payNow, { amount: money(trip.amountDue) })}
+            style={{ backgroundColor: gatewayColor[method] }}
+            title={f(m.pay.payWith, { amount: money(trip.amountDue), method: m.pay[method] })}
             busy={action.busy}
             onPress={() => void pay()}
           />
@@ -173,11 +206,15 @@ export default function TripScreen() {
           <Text style={{ fontSize: 16, fontWeight: '700' }}>
             {m.trip.bids} · {money(trip.minBid)} – {money(trip.maxBid)}
           </Text>
+          {trip.typicalFare ? (
+            <Banner tone="info">{f(m.fair.typical, { amount: money(trip.typicalFare) })}</Banner>
+          ) : null}
           {pendingBids.length ? (
             pendingBids.map((bid) => (
               <BidRow
                 key={bid.id}
                 bid={bid}
+                typical={trip.typicalFare}
                 busy={action.busy}
                 onPick={async () => {
                   const ok = await action.run(() =>
@@ -218,6 +255,22 @@ export default function TripScreen() {
             ) : null}
           </View>
         </Card>
+      ) : null}
+
+      {trip.driver && (CHAT_OPEN_STATUSES as readonly string[]).includes(trip.status) ? (
+        <TripChatButton
+          tripId={trip.id}
+          role="customer"
+          otherName={trip.driver.name}
+          unread={trip.unreadMessages ?? 0}
+          onClosed={() => void reload()}
+        />
+      ) : null}
+      {active && trip.driver ? (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <ShareTripButton tripId={trip.id} shared={trip.shared} />
+          <SosButton tripId={trip.id} />
+        </View>
       ) : null}
 
       <Card>
@@ -263,13 +316,17 @@ export default function TripScreen() {
           <Row strong label={m.trip.total} value={money(total - discount)} />
         ) : null}
         <Muted style={{ fontSize: 12 }}>
-          {trip.paymentMethod === 'ONLINE'
-            ? trip.paymentStatus === 'PAID'
-              ? m.trip.paidOnline
-              : m.trip.payAfterTrip
-            : trip.status === 'COMPLETED'
-              ? m.trip.paidCash
-              : m.booking.payCash}
+          {trip.paymentMethod === 'INVOICE'
+            ? trip.businessName
+              ? f(m.pay.invoiceTrip, { name: trip.businessName })
+              : m.pay.billedMonthly
+            : trip.paymentMethod === 'ONLINE'
+              ? trip.paymentStatus === 'PAID'
+                ? m.trip.paidOnline
+                : m.trip.payAfterTrip
+              : trip.status === 'COMPLETED'
+                ? m.trip.paidCash
+                : m.booking.payCash}
         </Muted>
       </Card>
 

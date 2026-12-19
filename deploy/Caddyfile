@@ -1,5 +1,0 @@
-# Automatic HTTPS for the API (Let's Encrypt). WebSockets pass through.
-{$API_DOMAIN} {
-	encode gzip
-	reverse_proxy api:4000
-}

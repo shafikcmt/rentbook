@@ -54,7 +54,7 @@ The smallest product a real customer and a real driver can use end to end. Launc
 - Trips, bids, vehicles, wallet, transactions modules + DTO validation
 - Socket.io events for trip status and new bids
 - Google Maps / Barikoi address autocomplete + distance
-- Deploy: API + DB on a VPS or managed Postgres, web apps on Vercel ([DEPLOY.md](DEPLOY.md)). Sentry moves to Phase 2.
+- Deploy: everything on one VPS with Docker Compose + nginx, auto-deployed on every push to `main` by a self-hosted GitHub Actions runner ([DEPLOY.md](DEPLOY.md)). Sentry moves to Phase 2.
 
 **Done when:** a customer from a Facebook ad can book, a verified driver can accept or bid, the trip completes with cash, the commission hits the driver wallet, and the admin sees it all.
 

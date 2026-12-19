@@ -1,8 +1,22 @@
-# Production stack for one VPS: API + Postgres/PostGIS + Redis + Caddy (HTTPS).
-# The three Next.js apps go on Vercel (see docs/DEPLOY.md).
+# Production stack for one VPS: Postgres/PostGIS, Redis, API, the three Next.js apps and a
+# Cloudflare Tunnel (cloudflared). Nothing binds a host port: Cloudflare serves the public
+# domains with HTTPS and the tunnel reaches the containers by name (web:3000, api:4000, ...).
+# Same pattern as the server's other projects. See docs/DEPLOY.md.
 #
-#   cp .env.example deploy/.env   # fill in real values
-#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
+# GitHub Actions (.github/workflows/deploy.yml) runs this on every push to main:
+#   docker compose -p rentbook -f deploy/docker-compose.prod.yml --env-file /home/deploy/rentbook/.env up -d --build
+x-app-build: &app-build
+  context: ..
+  dockerfile: deploy/Dockerfile
+  args:
+    NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL}
+    NEXT_PUBLIC_SOCKET_URL: ${API_PUBLIC_URL}
+    NEXT_PUBLIC_SITE_URL: ${WEB_URL:?set WEB_URL}
+    NEXT_PUBLIC_WEB_URL: ${WEB_URL}
+    NEXT_PUBLIC_PARTNER_URL: ${PARTNER_URL:?set PARTNER_URL}
+    NEXT_PUBLIC_MAP_TILE_URL: ${NEXT_PUBLIC_MAP_TILE_URL:-}
+    NEXT_PUBLIC_MAP_ATTRIBUTION: ${NEXT_PUBLIC_MAP_ATTRIBUTION:-}
+
 services:
   db:
     image: postgis/postgis:17-3.5
@@ -27,12 +41,14 @@ services:
 
   api:
     build:
-      context: ..
-      dockerfile: apps/api/Dockerfile
+      <<: *app-build
+      target: api
+    image: rentbook-api
     restart: unless-stopped
-    env_file: .env
+    env_file: ${ENV_FILE:-.env}
     environment:
       NODE_ENV: production
+      API_PORT: 4000
       DATABASE_URL: postgresql://${POSTGRES_USER:-rentbook}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-rentbook}?schema=public
       REDIS_URL: redis://redis:6379
       UPLOAD_DIR: /app/apps/api/uploads
@@ -44,22 +60,49 @@ services:
       redis:
         condition: service_started
 
-  caddy:
-    image: caddy:2-alpine
+  web:
+    build:
+      <<: *app-build
+      target: web
+    image: rentbook-web
     restart: unless-stopped
-    ports:
-      - '80:80'
-      - '443:443'
-    environment:
-      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN, e.g. api.rentbook.com.bd}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
     depends_on:
+      - api
+
+  admin:
+    build:
+      <<: *app-build
+      target: admin
+    image: rentbook-admin
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  partner:
+    build:
+      <<: *app-build
+      target: partner
+    image: rentbook-partner
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  # Public HTTPS through Cloudflare Tunnel. Hostnames are set in the Cloudflare dashboard:
+  #   rentbook.shafiqul.dev → http://web:3000, rentbook-admin.… → http://admin:3000,
+  #   rentbook-partner.… → http://partner:3000, rentbook-api.… → http://api:4000
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - web
+      - admin
+      - partner
       - api
 
 volumes:
   db-data:
   redis-data:
   uploads:
-  caddy-data:

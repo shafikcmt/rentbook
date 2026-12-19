@@ -321,6 +321,7 @@ export class TripsService {
       void this.sms.send(
         updated.driver.phone,
         `RentBook: trip ${updated.code} was cancelled by the customer.`,
+        'TRIP',
       );
       void this.push.toUsers(
         [updated.driver.id],
@@ -384,6 +385,7 @@ export class TripsService {
       void this.sms.send(
         updated.driver.phone,
         `RentBook: your bid ${formatTaka(updated.finalFare ?? 0, 'en')} for trip ${updated.code} was accepted. Customer: ${localBdPhone(updated.customer.phone)}`,
+        'TRIP',
       );
     }
     return dto;

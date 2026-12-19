@@ -136,6 +136,7 @@ export class BusinessService {
     void this.sms.send(
       phone,
       `RentBook: ${b.name} added you to their business account. Log in with this number to book trips on the company bill.`,
+      'BUSINESS',
     );
     return (await this.get(userId))!;
   }
@@ -215,6 +216,7 @@ export class BusinessService {
     void this.sms.send(
       b.owner.phone,
       `RentBook: ${b.name} business account is approved. Your team can now book on the monthly bill.`,
+      'BUSINESS',
     );
     return this.toDto(await this.byId(id));
   }
@@ -225,7 +227,11 @@ export class BusinessService {
       where: { id },
       data: { status: 'REJECTED', rejectReason: reason.trim() },
     });
-    void this.sms.send(b.owner.phone, `RentBook: business account not approved: ${reason.trim()}`);
+    void this.sms.send(
+      b.owner.phone,
+      `RentBook: business account not approved: ${reason.trim()}`,
+      'BUSINESS',
+    );
     return this.toDto(await this.byId(id));
   }
 

@@ -163,6 +163,7 @@ export class AdminService {
     void this.sms.send(
       user.phone,
       `RentBook: payout ${formatTaka(Math.abs(pending.amount), 'en')} sent to ${pending.method} ${pending.account}. Trx: ${reference.trim()}`,
+      'PARTNER',
     );
     return { ok: true };
   }
@@ -273,6 +274,7 @@ export class AdminService {
     void this.sms.send(
       phone,
       'RentBook: your driver account is ready. Install the RentBook Driver app, log in with this number and go online.',
+      'PARTNER',
     );
     return this.partner(user.id);
   }
@@ -430,6 +432,7 @@ export class AdminService {
     void this.sms.send(
       user.phone,
       'RentBook: your account is approved. Go online to start getting trips.',
+      'PARTNER',
     );
     return this.partner(userId);
   }
@@ -447,7 +450,7 @@ export class AdminService {
         data: { status: 'REJECTED', rejectReason: reason },
       }),
     ]);
-    void this.sms.send(user.phone, `RentBook: please fix your papers: ${reason}`);
+    void this.sms.send(user.phone, `RentBook: please fix your papers: ${reason}`, 'PARTNER');
     return this.partner(userId);
   }
 
@@ -543,6 +546,7 @@ export class AdminService {
     void this.sms.send(
       updated.customer.phone,
       `RentBook: trip ${updated.code} was cancelled. ${reason ?? ''}`.trim(),
+      'TRIP',
     );
     return dto;
   }
@@ -580,11 +584,13 @@ export class AdminService {
     if (updated.driver) {
       void this.sms.send(
         updated.driver.phone,
-        `RentBook: trip ${updated.code} assigned to you. ${updated.pickupAddress} → ${updated.dropAddress}. Customer ${localBdPhone(updated.customer.phone)}. Fare ${formatTaka(finalFare ?? 0, 'en')}.`,
+        `RentBook: trip ${updated.code} assigned to you. ${updated.pickupAddress} to ${updated.dropAddress}. Customer ${localBdPhone(updated.customer.phone)}. Fare ${formatTaka(finalFare ?? 0, 'en')}.`,
+        'TRIP',
       );
       void this.sms.send(
         updated.customer.phone,
         `RentBook ${updated.code}: driver ${updated.driver.name} (${localBdPhone(updated.driver.phone)}), ${vehicle.registrationNumber}.`,
+        'TRIP',
       );
     }
     return dto;

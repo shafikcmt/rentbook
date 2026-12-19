@@ -65,6 +65,7 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
           void this.sms.send(
             t.customer.phone,
             `RentBook ${t.code}: pickup at ${time}. Driver ${t.driver.name} ${localBdPhone(t.driver.phone)}.`,
+            'REMINDER',
           );
           void this.push.toUsers(
             [t.driver.id],
@@ -78,6 +79,7 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
           void this.sms.send(
             t.driver.phone,
             `RentBook ${t.code}: pickup at ${time}, ${t.pickupAddress}. Customer ${localBdPhone(t.customer.phone)}.`,
+            'REMINDER',
           );
         } else {
           // Nobody took it yet: tell the customer we are still looking (and admins see it in Trips).

@@ -208,6 +208,7 @@ export class FleetService {
       phone,
       `RentBook: ${owner.name || localBdPhone(owner.phone)} added you as a driver. ` +
         `Install the RentBook Driver app and log in with this number${isNew ? '' : ' (same account)'}.`,
+      'INVITE',
     );
     return this.fleet(user);
   }
@@ -262,6 +263,7 @@ export class FleetService {
       void this.sms.send(
         driver.phone,
         `RentBook: you now drive ${vehicle.registrationNumber}. Open the Driver app and go online.`,
+        'PARTNER',
       );
     }
     return this.fleet(user);

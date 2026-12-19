@@ -67,7 +67,7 @@ Uploads (NID, licence, vehicle photos) are in the `rentbook_uploads` Docker volu
 | `GOOGLE_MAPS_API_KEY` (optional)                                                                                                       | Exact road distance (Distance Matrix API)                                                             |
 | `EXPO_ACCESS_TOKEN` (optional)                                                                                                         | Expo push access token (expo.dev → Access tokens) if push security is enabled                         |
 
-> ⚠️ Never go live with `SMS_PROVIDER=console`: it shows the OTP on screen and is for testing only.
+> ⚠️ Never go live in SMS test mode: it shows the OTP on screen. Easiest setup: **Admin → SMS → Gateway**, enter the BulkSMSBD API key and sender ID, switch it on and send a test SMS. Add the VPS IP in BulkSMSBD's API/IP whitelist if the test shows error 1032. Set `SETTINGS_SECRET` once before saving the key (it encrypts it).
 
 ## 4. Ads & analytics
 

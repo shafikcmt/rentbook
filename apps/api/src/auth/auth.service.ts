@@ -4,6 +4,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -47,8 +48,9 @@ export class AuthService {
 
   async requestOtp(input: string): Promise<OtpRequestResult> {
     const phone = this.phoneOrThrow(input);
-    // Rate limits protect the SMS budget; the console provider (dev/demo) sends nothing.
-    if (!this.sms.isConsole) await this.rateLimit(phone);
+    // Rate limits protect the SMS budget; test mode (console provider) sends nothing.
+    const testMode = await this.sms.isTestMode();
+    if (!testMode) await this.rateLimit(phone);
 
     const code = String(randomInt(1000, 10000));
     await this.redis
@@ -58,8 +60,17 @@ export class AuthService {
       .set(`otp:gap:${phone}`, '1', 'EX', OTP_RESEND_GAP)
       .exec();
 
-    await this.sms.send(phone, `RentBook code: ${code}. Do not share it with anyone.`);
-    return this.sms.isConsole ? { sent: true, devCode: code } : { sent: true };
+    const sent = await this.sms.send(
+      phone,
+      `RentBook code: ${code}. Do not share it with anyone.`,
+      'OTP',
+    );
+    if (!sent) {
+      // Let them ask again at once instead of waiting for a code that will never come.
+      await this.redis.del(`otp:${phone}`, `otp:gap:${phone}`);
+      throw new ServiceUnavailableException('SMS_FAILED');
+    }
+    return testMode ? { sent: true, devCode: code } : { sent: true };
   }
 
   private async rateLimit(phone: string) {

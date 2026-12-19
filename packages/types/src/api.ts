@@ -3,6 +3,8 @@
  * Dates are ISO strings, money is integer poisha.
  */
 import type {
+  BusinessStatus,
+  PaymentGateway,
   PaymentMethod,
   PricingMode,
   TicketStatus,
@@ -35,6 +37,19 @@ export interface MeDto {
   firstRideDiscount: number;
   /** What a friend gets off their first ride with this user's code (poisha) */
   referralDiscount: number;
+  /** Trusted person who gets an SMS when SOS is pressed */
+  emergencyContact: { name: string; phone: string } | null;
+  /** Business account this user books for (monthly bill) */
+  business: MyBusinessDto | null;
+}
+
+export interface MyBusinessDto {
+  id: string;
+  name: string;
+  status: BusinessStatus;
+  isOwner: boolean;
+  /** Can book trips on the monthly bill right now */
+  canInvoice: boolean;
 }
 
 export interface OtpRequestResult {
@@ -108,6 +123,7 @@ export interface RatingDto {
 export interface OnlinePaymentStart {
   url: string;
   mock: boolean;
+  gateway?: PaymentGateway;
 }
 
 export interface TicketMessageDto {
@@ -189,6 +205,216 @@ export interface TripDto {
   myRating?: RatingDto | null;
   /** Amount still to pay online (ONLINE trips after completion), poisha */
   amountDue?: number;
+  /** Chat messages from the other side the viewer has not read */
+  unreadMessages?: number;
+  /** What this route usually costs (median accepted bid), bidding trips only */
+  typicalFare?: number | null;
+  /** Business account the trip is billed to */
+  businessName?: string | null;
+  /** Live share link is on */
+  shared?: boolean;
+  /** Partner request feed: how far the pickup is from me (km) */
+  awayKm?: number | null;
+}
+
+export interface ChatMessageDto {
+  id: string;
+  body: string;
+  mine: boolean;
+  senderName: string;
+  /** "customer" | "driver" */
+  senderRole: 'customer' | 'driver';
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface ChatDto {
+  messages: ChatMessageDto[];
+  /** Chat is open only while the trip is active */
+  canSend: boolean;
+}
+
+/** Public live view of a shared trip (no phone numbers). */
+export interface SharedTripDto {
+  code: string;
+  status: TripStatus;
+  vehicleType: VehicleType;
+  pickupAddress: string;
+  pickupLat: number;
+  pickupLng: number;
+  dropAddress: string;
+  dropLat: number;
+  dropLng: number;
+  customerName: string;
+  driverName: string | null;
+  driverRating: number | null;
+  vehicle: { registrationNumber: string; brand: string | null; model: string | null; color: string | null } | null;
+  driverLocation: LatLngAt | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  /** The trip ended a while ago: no more live location */
+  ended: boolean;
+}
+
+export interface ShareLinkDto {
+  url: string;
+  token: string;
+}
+
+export interface SosResultDto {
+  id: string;
+  emergencyNumber: string;
+  /** Team notified, and the emergency contact got an SMS */
+  contactNotified: boolean;
+}
+
+export interface AdminSosDto {
+  id: string;
+  status: 'OPEN' | 'RESOLVED';
+  role: 'customer' | 'driver';
+  lat: number | null;
+  lng: number | null;
+  note: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  user: PersonDto;
+  trip: { id: string; code: string; status: TripStatus; pickupAddress: string; dropAddress: string };
+  otherParty: PersonDto | null;
+}
+
+export interface FraudFlagDto {
+  id: string;
+  kind: string;
+  detail: string;
+  resolved: boolean;
+  createdAt: string;
+  user: PersonDto & { status: UserStatus };
+  tripCode: string | null;
+}
+
+/** Vehicles near the pickup, for "4 cars nearby · arrives in ~6 min". */
+export interface NearbyDto {
+  count: number;
+  nearestKm: number | null;
+  etaMinutes: number | null;
+}
+
+export interface RouteInsightDto {
+  vehicleType: VehicleType;
+  fromArea: string;
+  toArea: string;
+  trips: number;
+  median: number;
+  min: number;
+  max: number;
+  avgKm: number;
+  /** Suggested fixed fare once there are enough trips */
+  suggested: number | null;
+  /** Route fare the admin already set, if any */
+  current: { id: string; pricingMode: PricingMode; baseFare: number } | null;
+}
+
+export interface PayoutDto {
+  id: string;
+  amount: number;
+  method: string | null;
+  account: string | null;
+  status: 'PENDING' | 'SUCCESS' | 'FAILED';
+  reference: string | null;
+  note: string | null;
+  createdAt: string;
+  user?: PersonDto & { balance: number };
+}
+
+export interface EarningsDayDto {
+  date: string;
+  trips: number;
+  net: number;
+}
+
+export interface EarningsRowDto {
+  code: string;
+  completedAt: string;
+  route: string;
+  fare: number;
+  commission: number;
+  net: number;
+  paymentMethod: PaymentMethod;
+}
+
+export interface EarningsReportDto {
+  period: 'today' | 'week' | 'month';
+  from: string;
+  to: string;
+  trips: number;
+  /** Fare + waiting charge */
+  gross: number;
+  commission: number;
+  /** Gross − commission */
+  net: number;
+  cashTrips: number;
+  onlineTrips: number;
+  days: EarningsDayDto[];
+  rows: EarningsRowDto[];
+}
+
+export interface AnalyticsDayDto {
+  date: string;
+  trips: number;
+  completed: number;
+  cancelled: number;
+  gmv: number;
+  commission: number;
+}
+
+export interface AdminAnalyticsDto {
+  days: AnalyticsDayDto[];
+  totals: {
+    trips: number;
+    completed: number;
+    cancelled: number;
+    gmv: number;
+    commission: number;
+    newCustomers: number;
+    newPartners: number;
+    avgRating: number | null;
+  };
+  byVehicle: Array<{ vehicleType: VehicleType; trips: number; gmv: number }>;
+  topRoutes: Array<{ fromArea: string; toArea: string; trips: number }>;
+  bySource: Array<{ source: string; trips: number; completed: number }>;
+  byPayment: Array<{ method: PaymentMethod; trips: number; gmv: number }>;
+}
+
+export interface BusinessMemberDto {
+  id: string;
+  name: string;
+  phone: string;
+  isOwner: boolean;
+}
+
+export interface BusinessDto {
+  id: string;
+  name: string;
+  phone: string;
+  address: string | null;
+  tradeLicense: string | null;
+  status: BusinessStatus;
+  creditLimit: number;
+  rejectReason: string | null;
+  createdAt: string;
+  /** Unpaid monthly-bill trips, poisha */
+  unpaid: number;
+  owner?: PersonDto;
+  members?: BusinessMemberDto[];
+}
+
+export interface BusinessStatementDto {
+  business: BusinessDto;
+  month: string;
+  trips: TripDto[];
+  total: number;
+  paid: number;
+  unpaid: number;
 }
 
 export interface TransactionDto {
@@ -210,6 +436,10 @@ export interface WalletDto {
   isBlocked: boolean;
   /** Amount needed to bring the balance back to zero */
   due: number;
+  /** Payouts requested and not paid yet */
+  pendingPayouts: number;
+  /** Balance the driver can withdraw now */
+  available: number;
   transactions: TransactionDto[];
 }
 
@@ -221,7 +451,7 @@ export interface PartnerProfileDto {
   licensePhotoUrl: string | null;
   rejectReason: string | null;
   vehicles: VehicleDto[];
-  wallet: Omit<WalletDto, 'transactions'> | null;
+  wallet: Omit<WalletDto, 'transactions' | 'pendingPayouts' | 'available'> | null;
   today: { trips: number; earnings: number };
 }
 
@@ -238,6 +468,10 @@ export interface AdminStatsDto {
   blockedWallets: number;
   newLeads: number;
   openTickets: number;
+  openSos: number;
+  openFlags: number;
+  pendingPayouts: number;
+  pendingBusinesses: number;
 }
 
 export interface AdminPartnerDto {

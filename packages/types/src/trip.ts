@@ -53,8 +53,11 @@ export function calculateFixedFare(
   distanceKm: number,
   tripType: TripType = 'ONE_WAY',
 ): number {
+  const isRound = tripType === 'ROUND_TRIP';
+  // Flat route price (popular long route made fixed by the admin): up-down pays it twice.
+  if (rule.perKm === 0) return Math.max(rule.baseFare * (isRound ? 2 : 1), rule.minFare);
   // Up-down trips cover the road twice.
-  const km = tripType === 'ROUND_TRIP' ? distanceKm * 2 : distanceKm;
+  const km = isRound ? distanceKm * 2 : distanceKm;
   // Round to whole taka: nobody pays poisha in cash.
   const raw = Math.round((rule.baseFare + rule.perKm * km) / 100) * 100;
   return Math.max(raw, rule.minFare);

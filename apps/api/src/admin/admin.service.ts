@@ -9,10 +9,11 @@ import {
   type AdminWalletDto,
   type LeadDto,
   type Paged,
+  type PayoutDto,
   type TripDto,
 } from '@rentbook/types';
 import type { Prisma, TripStatus, UserStatus, VehicleStatus } from '../generated/prisma/client';
-import { toAdminPartner, toTrip, toVehicle, tripInclude } from '../common/serializers';
+import { toAdminPartner, toPerson, toTrip, toVehicle, tripInclude } from '../common/serializers';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SmsService } from '../sms/sms.service';
@@ -70,6 +71,12 @@ export class AdminService {
       this.prisma.lead.count({ where: { contacted: false } }),
       this.prisma.supportTicket.count({ where: { status: 'OPEN' } }),
     ]);
+    const [openSos, openFlags, pendingPayouts, pendingBusinesses] = await Promise.all([
+      this.prisma.sosAlert.count({ where: { status: 'OPEN' } }),
+      this.prisma.fraudFlag.count({ where: { resolved: false } }),
+      this.prisma.transaction.count({ where: { type: 'WITHDRAWAL', status: 'PENDING' } }),
+      this.prisma.business.count({ where: { status: 'PENDING' } }),
+    ]);
     return {
       activeTrips,
       openRequests,
@@ -83,7 +90,77 @@ export class AdminService {
       blockedWallets,
       newLeads,
       openTickets,
+      openSos,
+      openFlags,
+      pendingPayouts,
+      pendingBusinesses,
     };
+  }
+
+  // ---------------------------------------------------------------- payouts
+
+  async payouts(status?: string): Promise<PayoutDto[]> {
+    const rows = await this.prisma.transaction.findMany({
+      where: {
+        type: 'WITHDRAWAL',
+        ...(status === 'PENDING' || status === 'SUCCESS' || status === 'FAILED' ? { status } : {}),
+      },
+      orderBy: { createdAt: status === 'PENDING' ? 'asc' : 'desc' },
+      take: 200,
+      include: {
+        wallet: {
+          include: {
+            user: { select: { id: true, name: true, phone: true, ratingAvg: true, ratingCount: true } },
+          },
+        },
+      },
+    });
+    return rows.map((t) => ({
+      id: t.id,
+      amount: Math.abs(t.amount),
+      method: t.method,
+      account: t.account,
+      status: t.status,
+      reference: t.reference,
+      note: t.note,
+      createdAt: t.createdAt.toISOString(),
+      user: { ...toPerson(t.wallet.user), balance: t.wallet.balance },
+    }));
+  }
+
+  /** Admin sent the money (bKash/Nagad): take it out of the wallet and record the trx id. */
+  async payoutPaid(id: string, reference: string) {
+    const pending = await this.prisma.transaction.findUnique({
+      where: { id },
+      include: { wallet: true },
+    });
+    if (!pending || pending.type !== 'WITHDRAWAL' || pending.status !== 'PENDING')
+      throw new BadRequestException('This payout is not waiting');
+    if (pending.wallet.balance < Math.abs(pending.amount))
+      throw new BadRequestException('Wallet balance is now lower than this payout');
+    await this.prisma.$transaction(async (tx) => {
+      await this.wallet.apply(tx, pending.wallet.userId, {
+        type: 'WITHDRAWAL',
+        amount: pending.amount,
+        reference: reference.trim(),
+        pendingId: pending.id,
+      });
+    });
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: pending.wallet.userId } });
+    void this.sms.send(
+      user.phone,
+      `RentBook: payout ${formatTaka(Math.abs(pending.amount), 'en')} sent to ${pending.method} ${pending.account}. Trx: ${reference.trim()}`,
+    );
+    return { ok: true };
+  }
+
+  async payoutReject(id: string, reason: string) {
+    const res = await this.prisma.transaction.updateMany({
+      where: { id, type: 'WITHDRAWAL', status: 'PENDING' },
+      data: { status: 'FAILED', note: reason.trim() },
+    });
+    if (!res.count) throw new BadRequestException('This payout is not waiting');
+    return { ok: true };
   }
 
   /** Owners/drivers. status=PENDING shows people waiting for approval (or with a vehicle waiting). */

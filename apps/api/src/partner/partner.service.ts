@@ -6,6 +6,13 @@ import {
 } from '@nestjs/common';
 import {
   ACTIVE_TRIP_STATUSES,
+  availableForPayout,
+  canRequestPayout,
+  formatTaka as fmt,
+  MIN_PAYOUT,
+  normalizeBdPhone,
+  type EarningsReportDto,
+  type PayoutDto,
   calculateCommission,
   calculateWaitingCharge,
   canDriverMoveTo,
@@ -28,6 +35,9 @@ import { PushService } from '../push/push.service';
 import { RatingsService } from '../ratings/ratings.service';
 import { SettlementService } from '../wallet/settlement.service';
 import { WalletService } from '../wallet/wallet.service';
+import { ChatService } from '../chat/chat.service';
+import { toTransaction } from '../common/serializers';
+import { FraudService } from '../safety/fraud.service';
 import type { ApplyDto, StatusDto, VehicleInputDto } from './partner.dto';
 
 const NEARBY_KM_FIXED = 30;
@@ -46,6 +56,8 @@ export class PartnerService {
     private readonly push: PushService,
     private readonly ratings: RatingsService,
     private readonly settlement: SettlementService,
+    private readonly chat: ChatService,
+    private readonly fraud: FraudService,
   ) {}
 
   async profile(userId: string): Promise<PartnerProfileDto> {
@@ -236,9 +248,11 @@ export class PartnerService {
       SELECT location IS NOT NULL AS has FROM "Vehicle" WHERE id = ${vehicle.id}`;
 
     let ids: string[] | null = null;
+    let away = new Map<string, number>();
     if (located[0]?.has) {
-      const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
-        SELECT t.id
+      const rows = await this.prisma.$queryRaw<Array<{ id: string; distanceM: number }>>`
+        SELECT t.id,
+          ST_Distance(v.location, ST_SetSRID(ST_MakePoint(t."pickupLng", t."pickupLat"), 4326)::geography) AS "distanceM"
         FROM "Trip" t, "Vehicle" v
         WHERE v.id = ${vehicle.id}
           AND t."vehicleType" = ${vehicle.type}::"VehicleType"
@@ -251,6 +265,7 @@ export class PartnerService {
         ORDER BY ST_Distance(v.location, ST_SetSRID(ST_MakePoint(t."pickupLng", t."pickupLat"), 4326)::geography)
         LIMIT 50`;
       ids = rows.map((r) => r.id);
+      away = new Map(rows.map((r) => [r.id, Math.round(Number(r.distanceM) / 100) / 10]));
     }
 
     const trips = await this.prisma.trip.findMany({
@@ -267,7 +282,11 @@ export class PartnerService {
     const order = ids ? new Map(ids.map((id, i) => [id, i])) : null;
     if (order) trips.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
     return trips.map((t) =>
-      toTrip(t, { hidePhones: true, myBid: t.bids[0] ? toBid(t.bids[0]) : null }),
+      toTrip(t, {
+        hidePhones: true,
+        myBid: t.bids[0] ? toBid(t.bids[0]) : null,
+        awayKm: away.get(t.id) ?? null,
+      }),
     );
   }
 
@@ -406,7 +425,10 @@ export class PartnerService {
       where: { id: tripId },
       include: tripInclude,
     });
-    return toTrip(trip, { myRating: await this.ratings.mine(tripId, userId) });
+    return toTrip(trip, {
+      myRating: await this.ratings.mine(tripId, userId),
+      unreadMessages: await this.chat.unread(userId, tripId),
+    });
   }
 
   /** Driver rates the customer after the trip. */
@@ -436,6 +458,7 @@ export class PartnerService {
     });
     const out = toTrip(updated);
     this.realtime.emitTripUpdate(tripId, 'trip:update', out);
+    if (dto.status === 'IN_PROGRESS' && !trip.startedAt) void this.fraud.onStart(updated);
     const note: Partial<Record<string, string>> = {
       DRIVER_ARRIVING: 'ড্রাইভার পিকআপে পৌঁছেছেন',
       IN_PROGRESS: 'ট্রিপ শুরু হয়েছে',
@@ -472,7 +495,8 @@ export class PartnerService {
             })
           : 0;
       const commissionPct = fare ? Number(fare.commissionPct) : 0;
-      const isCash = trip.paymentMethod !== 'ONLINE';
+      const isCash = trip.paymentMethod === 'CASH' || trip.paymentMethod === 'WALLET';
+      const isInvoice = trip.paymentMethod === 'INVOICE';
       const total = (trip.finalFare ?? trip.estimatedFare ?? 0) + waitingCharge;
       const commission = calculateCommission(total, commissionPct);
 
@@ -490,14 +514,41 @@ export class PartnerService {
       if (done.count !== 1) throw new BadRequestException('Trip already completed');
       if (isCash) {
         await this.settlement.settle(tx, { ...trip, waitingCharge }, commissionPct, 'CASH');
+      } else if (isInvoice) {
+        // The company pays RentBook monthly; the driver is paid into the wallet right away.
+        await this.settlement.settle(
+          tx,
+          { ...trip, waitingCharge },
+          commissionPct,
+          'ONLINE',
+          undefined,
+          'invoice',
+        );
       }
       return tx.trip.findUniqueOrThrow({ where: { id: tripId }, include: tripInclude });
     });
 
+    void this.fraud.onComplete(updated);
     const dto = toTrip(updated);
     this.realtime.emitTripUpdate(tripId, 'trip:update', dto);
     const total = (updated.finalFare ?? 0) + updated.waitingCharge;
     const pays = total - Math.min(updated.discount, total);
+    if (updated.paymentMethod === 'INVOICE') {
+      void this.sms.send(
+        updated.customer.phone,
+        `RentBook receipt ${updated.code}: ${formatTaka(pays, 'en')} added to ${updated.business?.name ?? 'your business'} monthly bill. Thank you!`,
+      );
+      void this.push.toUsers(
+        [updated.customerId],
+        {
+          title: 'ট্রিপ শেষ হয়েছে',
+          body: `${updated.code} · ${formatTaka(pays)} মাসিক বিলে যোগ হয়েছে`,
+          data: { tripId },
+        },
+        'customer',
+      );
+      return dto;
+    }
     const isCash = updated.paymentMethod !== 'ONLINE';
     void this.sms.send(
       updated.customer.phone,
@@ -508,12 +559,12 @@ export class PartnerService {
           : '') +
         (isCash
           ? `. Paid cash ${formatTaka(pays, 'en')}. Thank you!`
-          : `. Please pay ${formatTaka(pays, 'en')} with bKash in the app. Thank you!`),
+          : `. Please pay ${formatTaka(pays, 'en')} online (bKash, Nagad or card) in the app. Thank you!`),
     );
     void this.push.toUsers(
       [updated.customerId],
       {
-        title: isCash ? 'ট্রিপ শেষ হয়েছে' : 'ট্রিপ শেষ, bKash-এ পে করুন',
+        title: isCash ? 'ট্রিপ শেষ হয়েছে' : 'ট্রিপ শেষ, অনলাইনে পে করুন',
         body: `${updated.code} · ${formatTaka(pays)}`,
         data: { tripId },
       },
@@ -600,6 +651,7 @@ export class PartnerService {
     });
     this.realtime.emitTripUpdate(tripId, 'trip:update', toTrip(updated));
     this.realtime.emitRequest(updated.vehicleType, 'request:new', { id: tripId });
+    void this.fraud.onRelease(userId);
     void this.sms.send(
       updated.customer.phone,
       `RentBook ${updated.code}: the driver could not come. We are finding you another driver.`,
@@ -614,5 +666,145 @@ export class PartnerService {
       'customer',
     );
     return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- payouts
+
+  private async pendingPayouts(walletId: string) {
+    const agg = await this.prisma.transaction.aggregate({
+      where: { walletId, type: 'WITHDRAWAL', status: 'PENDING' },
+      _sum: { amount: true },
+    });
+    return Math.abs(agg._sum.amount ?? 0);
+  }
+
+  async payouts(userId: string): Promise<PayoutDto[]> {
+    const wallet = await this.wallet.ensure(userId);
+    const rows = await this.prisma.transaction.findMany({
+      where: { walletId: wallet.id, type: 'WITHDRAWAL' },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+    return rows.map((t) => ({
+      id: t.id,
+      amount: Math.abs(t.amount),
+      method: t.method,
+      account: t.account,
+      status: t.status,
+      reference: t.reference,
+      note: t.note,
+      createdAt: t.createdAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Driver asks to withdraw earnings (online and business trips) to bKash/Nagad.
+   * The money stays in the wallet until an admin sends it and marks it paid.
+   */
+  async requestPayout(userId: string, amount: number, method: 'bkash' | 'nagad', account: string) {
+    const phone = normalizeBdPhone(account);
+    if (!phone) throw new BadRequestException('Enter a valid mobile number');
+    const wallet = await this.wallet.ensure(userId);
+    const pending = await this.pendingPayouts(wallet.id);
+    if (!canRequestPayout(amount, wallet.balance, pending)) {
+      throw new BadRequestException(
+        amount < MIN_PAYOUT
+          ? `Minimum payout is ${fmt(MIN_PAYOUT, 'en')}`
+          : `You can withdraw up to ${fmt(availableForPayout(wallet.balance, pending), 'en')}`,
+      );
+    }
+    const tx = await this.prisma.transaction.create({
+      data: {
+        walletId: wallet.id,
+        type: 'WITHDRAWAL',
+        status: 'PENDING',
+        amount: -amount,
+        method,
+        account: localBdPhone(phone),
+        note: 'Payout request',
+      },
+      include: { trip: { select: { code: true } } },
+    });
+    return toTransaction(tx);
+  }
+
+  async cancelPayout(userId: string, id: string) {
+    const wallet = await this.wallet.ensure(userId);
+    const res = await this.prisma.transaction.updateMany({
+      where: { id, walletId: wallet.id, type: 'WITHDRAWAL', status: 'PENDING' },
+      data: { status: 'FAILED', note: 'Cancelled by driver' },
+    });
+    if (!res.count) throw new BadRequestException('This payout can no longer be cancelled');
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- reports
+
+  /** Earnings report for today, the last 7 days or the last 30 days (Bangladesh time). */
+  async report(userId: string, period: 'today' | 'week' | 'month' = 'week'): Promise<EarningsReportDto> {
+    const DAY = 86_400_000;
+    const BD = 6 * 3_600_000;
+    const bdToday = Math.floor((Date.now() + BD) / DAY) * DAY - BD; // start of today in Dhaka
+    const days = period === 'today' ? 1 : period === 'week' ? 7 : 30;
+    const from = new Date(bdToday - (days - 1) * DAY);
+    const to = new Date();
+    const trips = await this.prisma.trip.findMany({
+      where: { driverId: userId, status: 'COMPLETED', completedAt: { gte: from, lte: to } },
+      orderBy: { completedAt: 'desc' },
+      select: {
+        code: true,
+        completedAt: true,
+        pickupAddress: true,
+        dropAddress: true,
+        finalFare: true,
+        estimatedFare: true,
+        waitingCharge: true,
+        discount: true,
+        commission: true,
+        paymentMethod: true,
+      },
+    });
+    const byDay = new Map<string, { trips: number; net: number }>();
+    for (let i = 0; i < days; i++) {
+      const d = new Date(from.getTime() + i * DAY + BD).toISOString().slice(0, 10);
+      byDay.set(d, { trips: 0, net: 0 });
+    }
+    let gross = 0;
+    let commission = 0;
+    let cashTrips = 0;
+    const rows = trips.map((t) => {
+      const fare = (t.finalFare ?? t.estimatedFare ?? 0) + t.waitingCharge;
+      gross += fare;
+      commission += t.commission;
+      if (t.paymentMethod === 'CASH') cashTrips++;
+      const day = new Date(t.completedAt!.getTime() + BD).toISOString().slice(0, 10);
+      const bucket = byDay.get(day);
+      if (bucket) {
+        bucket.trips++;
+        bucket.net += fare - t.commission;
+      }
+      return {
+        code: t.code,
+        completedAt: t.completedAt!.toISOString(),
+        route: `${t.pickupAddress} → ${t.dropAddress}`,
+        fare,
+        commission: t.commission,
+        net: fare - t.commission,
+        paymentMethod: t.paymentMethod,
+      };
+    });
+    return {
+      period,
+      from: from.toISOString(),
+      to: to.toISOString(),
+      trips: trips.length,
+      gross,
+      commission,
+      net: gross - commission,
+      cashTrips,
+      onlineTrips: trips.length - cashTrips,
+      days: [...byDay.entries()].map(([date, v]) => ({ date, ...v })),
+      rows,
+    };
   }
 }

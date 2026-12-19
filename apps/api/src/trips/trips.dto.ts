@@ -13,7 +13,13 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { PaymentMethod, TripType, VehicleType } from '@rentbook/types';
+import {
+  PAYMENT_GATEWAYS,
+  PaymentMethod,
+  TripType,
+  VehicleType,
+  type PaymentGateway,
+} from '@rentbook/types';
 import { ClientContextDto } from '../tracking/client-context';
 
 export class CreateTripDto {
@@ -31,9 +37,9 @@ export class CreateTripDto {
   @IsLatitude() dropLat: number;
   @IsLongitude() dropLng: number;
 
-  /** CASH (default) or ONLINE (bKash after the trip) */
+  /** CASH (default), ONLINE (bKash/Nagad/card after the trip) or INVOICE (business monthly bill) */
   @IsOptional()
-  @IsIn([PaymentMethod.CASH, PaymentMethod.ONLINE])
+  @IsIn([PaymentMethod.CASH, PaymentMethod.ONLINE, PaymentMethod.INVOICE])
   paymentMethod?: PaymentMethod;
 
   /** Leave empty for "now" */
@@ -76,4 +82,16 @@ export class PayTripDto {
   @IsOptional()
   @IsIn(['web', 'app'])
   returnTo?: 'web' | 'app';
+
+  @IsOptional()
+  @IsIn(PAYMENT_GATEWAYS)
+  method?: PaymentGateway;
+}
+
+export class NearbyQueryDto {
+  @IsIn(Object.values(VehicleType))
+  vehicleType: VehicleType;
+
+  @Type(() => Number) @IsLatitude() lat: number;
+  @Type(() => Number) @IsLongitude() lng: number;
 }

@@ -79,6 +79,7 @@ enum PaymentMethod {
   CASH
   ONLINE
   WALLET
+  INVOICE // business account: monthly bill
 }
 
 enum PaymentStatus {
@@ -147,6 +148,15 @@ model User {
   ticketMessages  SupportMessage[]
   pushTokens      PushToken[]
   payments        Payment[]
+  // Phase 3: safety, chat, business
+  emergencyName   String? // trusted contact who gets an SMS on SOS
+  emergencyPhone  String?
+  businessId      String? // member of a business account (monthly bill)
+  business        Business?        @relation("BusinessMembers", fields: [businessId], references: [id])
+  ownedBusiness   Business?        @relation("BusinessOwner")
+  chatMessages    ChatMessage[]
+  sosAlerts       SosAlert[]
+  fraudFlags      FraudFlag[]
 
   ownedVehicles  Vehicle[] @relation("VehicleOwner")
   drivenVehicles Vehicle[] @relation("VehicleDriver")
@@ -291,6 +301,14 @@ model Trip {
   tickets        SupportTicket[]
   reminderSentAt DateTime? // scheduled-trip reminder
 
+  // Phase 3
+  shareToken String?       @unique // public live-trip link for family/friends
+  businessId String? // booked on a business account (monthly bill)
+  business   Business?     @relation(fields: [businessId], references: [id])
+  messages   ChatMessage[]
+  sosAlerts  SosAlert[]
+  fraudFlags FraudFlag[]
+
   acceptedAt   DateTime?
   arrivedAt    DateTime?
   startedAt    DateTime?
@@ -304,6 +322,7 @@ model Trip {
   @@index([status, vehicleType])
   @@index([customerId])
   @@index([driverId])
+  @@index([businessId, completedAt])
 }
 
 model Bid {
@@ -355,6 +374,7 @@ model Transaction {
   balanceAfter Int? // poisha, wallet balance after this transaction succeeded
   method       String? // "bkash", "nagad", "card", "cash", "system"
   reference    String? // gateway transaction id
+  account      String? // payout: bKash/Nagad number the money goes to
   note         String?
   createdAt    DateTime          @default(now())
 
@@ -472,4 +492,91 @@ model PushToken {
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+}
+
+// ---------- Phase 3: chat, safety, fraud checks, business accounts ----------
+
+/**
+ * In-app chat between the customer and the driver of one trip.
+ */
+model ChatMessage {
+  id        String    @id @default(cuid())
+  tripId    String
+  trip      Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User      @relation(fields: [senderId], references: [id])
+  body      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([tripId, createdAt])
+}
+
+enum SosStatus {
+  OPEN
+  RESOLVED
+}
+
+/**
+ * SOS pressed during a trip. The admin team sees it at once and calls back.
+ */
+model SosAlert {
+  id         String    @id @default(cuid())
+  tripId     String
+  trip       Trip      @relation(fields: [tripId], references: [id])
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  role       String // "customer" | "driver"
+  lat        Float?
+  lng        Float?
+  status     SosStatus @default(OPEN)
+  note       String? // what the admin did
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@index([status, createdAt])
+}
+
+/**
+ * Something looked wrong (started far from pickup, too many cancels…). An admin reviews it.
+ */
+model FraudFlag {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  tripId    String?
+  trip      Trip?    @relation(fields: [tripId], references: [id])
+  kind      String // see FRAUD_KINDS in packages/types
+  detail    String
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([resolved, createdAt])
+  @@index([userId, kind, createdAt])
+}
+
+enum BusinessStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+}
+
+/**
+ * Company account for regular goods delivery: team members book, the company gets one monthly bill.
+ */
+model Business {
+  id           String         @id @default(cuid())
+  name         String
+  phone        String
+  address      String?
+  tradeLicense String?
+  status       BusinessStatus @default(PENDING)
+  creditLimit  Int            @default(5000000) // poisha, unpaid bill limit (৳50,000)
+  rejectReason String?
+  ownerId      String         @unique
+  owner        User           @relation("BusinessOwner", fields: [ownerId], references: [id])
+  members      User[]         @relation("BusinessMembers")
+  trips        Trip[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 }

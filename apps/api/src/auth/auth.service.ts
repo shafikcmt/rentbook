@@ -8,12 +8,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { normalizeBdPhone } from '@rentbook/types';
-import type { AuthTokens, MeDto, OtpRequestResult } from '@rentbook/types';
+import { canBookOnInvoice, normalizeBdPhone } from '@rentbook/types';
+import type { AuthTokens, MeDto, MyBusinessDto, OtpRequestResult } from '@rentbook/types';
 import { createHash, randomInt } from 'node:crypto';
 import type { Redis } from 'ioredis';
 import type { AccessPayload } from '../common/auth.guard';
 import { referralCode } from '../common/codes';
+import { unpaidInvoiceTotal } from '../common/invoice';
 import { toMe } from '../common/serializers';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS } from '../redis/redis.module';
@@ -179,12 +180,25 @@ export class AuthService {
   async me(userId: string): Promise<MeDto> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      include: { roles: { include: { role: true } } },
+      include: { roles: { include: { role: true } }, business: true },
     });
+    const b = user.business;
+    const business: MyBusinessDto | null = b
+      ? {
+          id: b.id,
+          name: b.name,
+          status: b.status,
+          isOwner: b.ownerId === user.id,
+          canInvoice:
+            b.status === 'ACTIVE' &&
+            canBookOnInvoice(await unpaidInvoiceTotal(this.prisma, b.id), b.creditLimit),
+        }
+      : null;
     return toMe(
       user,
       await this.firstRideDiscount(userId),
       await this.settings.getInt('referral_discount'),
+      business,
     );
   }
 

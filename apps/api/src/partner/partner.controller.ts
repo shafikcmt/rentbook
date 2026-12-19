@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { type AuthUser, AuthGuard, CurrentUser, PARTNER_ROLES, Roles } from '../common/auth.guard';
 import { PaymentsService } from '../payments/payments.service';
@@ -11,6 +11,8 @@ import {
   LocationDto,
   OnlineDto,
   PayDuesDto,
+  PayoutRequestDto,
+  ReportQueryDto,
   StatusDto,
   VehicleInputDto,
 } from './partner.dto';
@@ -122,10 +124,35 @@ export class PartnerController {
     return this.wallet.get(user.id);
   }
 
-  /** Start a bKash payment for wallet dues. Returns the URL to open. */
+  /** Start a bKash, Nagad or card payment for wallet dues. Returns the URL to open. */
   @Post('wallet/pay')
   @Roles(...PARTNER_ROLES)
   pay(@CurrentUser() user: AuthUser, @Body() dto: PayDuesDto) {
-    return this.payments.startDuesPayment(user.id, dto.amount, dto.returnTo ?? 'web');
+    return this.payments.startDuesPayment(user.id, dto.amount, dto.returnTo ?? 'web', dto.method);
+  }
+
+  @Get('payouts')
+  @Roles(...PARTNER_ROLES)
+  payouts(@CurrentUser() user: AuthUser) {
+    return this.partner.payouts(user.id);
+  }
+
+  /** Withdraw earnings to bKash/Nagad. An admin sends the money and marks it paid. */
+  @Post('payouts')
+  @Roles(...PARTNER_ROLES)
+  requestPayout(@CurrentUser() user: AuthUser, @Body() dto: PayoutRequestDto) {
+    return this.partner.requestPayout(user.id, dto.amount, dto.method, dto.account);
+  }
+
+  @Post('payouts/:id/cancel')
+  @Roles(...PARTNER_ROLES)
+  cancelPayout(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.partner.cancelPayout(user.id, id);
+  }
+
+  @Get('reports')
+  @Roles(...PARTNER_ROLES)
+  report(@CurrentUser() user: AuthUser, @Query() q: ReportQueryDto) {
+    return this.partner.report(user.id, q.period ?? 'week');
   }
 }

@@ -1,4 +1,5 @@
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
+import { VehicleType } from '@rentbook/types';
 
 export class RejectDto {
   @IsString() @MaxLength(200) reason: string;
@@ -30,4 +31,17 @@ export class LeadUpdateDto {
 export class UserStatusDto {
   @IsIn(['ACTIVE', 'BLOCKED'])
   status: 'ACTIVE' | 'BLOCKED';
+}
+
+export class PayoutPaidDto {
+  /** bKash / Nagad transaction id of the money sent */
+  @IsString() @Length(3, 60) reference: string;
+}
+
+export class FixRouteDto {
+  @IsIn(Object.values(VehicleType)) vehicleType: VehicleType;
+  @IsString() @Length(2, 60) fromArea: string;
+  @IsString() @Length(2, 60) toArea: string;
+  /** Flat fare, poisha */
+  @IsInt() @Min(10_000) @Max(100_000_000) fare: number;
 }

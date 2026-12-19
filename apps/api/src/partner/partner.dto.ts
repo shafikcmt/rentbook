@@ -16,7 +16,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { VehicleType } from '@rentbook/types';
+import { MIN_PAYOUT, PAYMENT_GATEWAYS, VehicleType, type PaymentGateway } from '@rentbook/types';
 
 const UPLOAD_URL = /^\/uploads\/[A-Za-z0-9._-]+$/;
 
@@ -97,4 +97,16 @@ export class PayDuesDto {
   @IsInt() @Min(1000) @Max(5_000_000) amount: number;
   /** "app" sends the driver back into the driver app after bKash */
   @IsOptional() @IsIn(['web', 'app']) returnTo?: 'web' | 'app';
+  @IsOptional() @IsIn(PAYMENT_GATEWAYS) method?: PaymentGateway;
+}
+
+export class PayoutRequestDto {
+  @IsInt() @Min(MIN_PAYOUT) @Max(10_000_000) amount: number;
+  @IsIn(['bkash', 'nagad']) method: 'bkash' | 'nagad';
+  /** Mobile wallet number the money goes to */
+  @IsString() @Matches(/^(\+?88)?01[3-9]\d{8}$/) account: string;
+}
+
+export class ReportQueryDto {
+  @IsOptional() @IsIn(['today', 'week', 'month']) period?: 'today' | 'week' | 'month';
 }

@@ -2,6 +2,10 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
+import { BusinessModule } from './business/business.module';
+import { ChatModule } from './chat/chat.module';
+import { InsightsModule } from './insights/insights.module';
+import { SafetyModule } from './safety/safety.module';
 import { FaresModule } from './fares/fares.module';
 import { HealthModule } from './health/health.module';
 import { LeadsModule } from './leads/leads.module';
@@ -35,6 +39,10 @@ import { WalletModule } from './wallet/wallet.module';
     PushModule,
     RatingsModule,
     WalletModule,
+    ChatModule,
+    SafetyModule,
+    BusinessModule,
+    InsightsModule,
     AuthModule,
     HealthModule,
     FaresModule,

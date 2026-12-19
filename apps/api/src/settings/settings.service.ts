@@ -23,6 +23,7 @@ export const SETTING_FIELDS = {
   support_phone: /^01[3-9][0-9]{8}$/,
   whatsapp_phone: /^01[3-9][0-9]{8}$/,
   // Server-side only (never sent to browsers)
+  safety_phone: /^01[3-9][0-9]{8}$/, // on-call number that gets an SMS when someone presses SOS
   fb_capi_token: /^[A-Za-z0-9_-]{20,400}$/,
   fb_test_event_code: /^TEST[0-9]{3,10}$/,
   // Business rules

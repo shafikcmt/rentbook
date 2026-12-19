@@ -52,6 +52,8 @@ export const PaymentMethod = {
   CASH: 'CASH',
   ONLINE: 'ONLINE',
   WALLET: 'WALLET',
+  /** Business account: added to the company's monthly bill */
+  INVOICE: 'INVOICE',
 } as const;
 export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
 
@@ -69,3 +71,19 @@ export const Locale = {
   EN: 'en',
 } as const;
 export type Locale = (typeof Locale)[keyof typeof Locale];
+
+/** Online payment gateways. bKash direct; Nagad direct; cards (Visa/Mastercard/Amex) via SSLCommerz. */
+export const PaymentGateway = {
+  BKASH: 'bkash',
+  NAGAD: 'nagad',
+  CARD: 'card',
+} as const;
+export type PaymentGateway = (typeof PaymentGateway)[keyof typeof PaymentGateway];
+export const PAYMENT_GATEWAYS: PaymentGateway[] = ['bkash', 'nagad', 'card'];
+
+export const BusinessStatus = {
+  PENDING: 'PENDING',
+  ACTIVE: 'ACTIVE',
+  REJECTED: 'REJECTED',
+} as const;
+export type BusinessStatus = (typeof BusinessStatus)[keyof typeof BusinessStatus];

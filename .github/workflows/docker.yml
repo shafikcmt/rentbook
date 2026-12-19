@@ -1,0 +1,24 @@
+name: Docker build
+
+# Builds the production images when the deploy setup changes, so a broken
+# Dockerfile shows up on the pull request instead of on the server.
+on:
+  pull_request:
+    paths:
+      - 'deploy/**'
+      - 'apps/*/next.config.ts'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/docker.yml'
+
+jobs:
+  build:
+    name: Build production images
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cp deploy/env.production.example /tmp/ci.env
+          sed -i 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci/; s/^CLOUDFLARE_TUNNEL_TOKEN=$/CLOUDFLARE_TUNNEL_TOKEN=ci/' /tmp/ci.env
+          ENV_FILE=/tmp/ci.env docker compose -p rentbook -f deploy/docker-compose.prod.yml --env-file /tmp/ci.env build

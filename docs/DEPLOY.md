@@ -1,61 +1,62 @@
-# Deploying RentBook (Phase 1)
+# Deploying RentBook
 
-The simplest setup that is cheap and easy to run:
+Everything runs on one Ubuntu VPS as its own Docker Compose project (`rentbook`), published through a **Cloudflare Tunnel**, the same way as the server's other projects. **Every push to `main` deploys itself** once CI is green. Step-by-step in Bangla: [`DEPLOY-VPS.bn.md`](./DEPLOY-VPS.bn.md).
 
-| Part                                | Where                                   | Approx. cost  |
-| ----------------------------------- | --------------------------------------- | ------------- |
-| API + Postgres/PostGIS + Redis      | One VPS (2 vCPU / 4 GB), Docker Compose | $10–20/month  |
-| Website, admin panel, partner panel | Vercel (three projects from one repo)   | Free to start |
-| Domain                              | e.g. `rentbook.com.bd` (+ subdomains)   | ~৳1,500/year  |
+| Part                    | URL                                     | Tunnel target         |
+| ----------------------- | --------------------------------------- | --------------------- |
+| Booking website         | `https://rentbook.shafiqul.dev`         | `http://web:3000`     |
+| Super admin panel       | `https://rentbook-admin.shafiqul.dev`   | `http://admin:3000`   |
+| Owner / driver panel    | `https://rentbook-partner.shafiqul.dev` | `http://partner:3000` |
+| API + Socket.io         | `https://rentbook-api.shafiqul.dev`     | `http://api:4000`     |
+| Postgres/PostGIS, Redis | internal only                           | `db`, `redis`         |
 
-Suggested domains: `rentbook.com.bd` (website), `admin.rentbook.com.bd`, `partner.rentbook.com.bd`, `api.rentbook.com.bd`.
+The hostnames are one level under `shafiqul.dev` on purpose: Cloudflare's free certificate covers `*.shafiqul.dev` but not deeper names like `admin.rentbook.shafiqul.dev`.
 
-## 1. API server (VPS)
+## 1. How a deploy works
+
+1. A push to `main` runs **CI** (`.github/workflows/ci.yml`) on GitHub's machines.
+2. When CI passes, **Deploy** (`.github/workflows/deploy.yml`) runs on the self-hosted runner in `/home/deploy/actions-runner-rentbook` (label `rentbook`).
+3. It runs `docker compose -p rentbook -f deploy/docker-compose.prod.yml --env-file /home/deploy/rentbook/.env up -d --build`. `deploy/Dockerfile` builds all four apps; the API applies migrations on start.
+4. A health check calls each container from inside; if one fails, the job prints its logs and turns red.
+
+Run it by hand any time from **Actions → Deploy → Run workflow**. Pull requests that touch `deploy/` also build the images on GitHub (`.github/workflows/docker.yml`).
+
+Files:
+
+- `deploy/Dockerfile`: one build stage, targets `api`, `web`, `admin`, `partner` (Next.js `standalone` output).
+- `deploy/docker-compose.prod.yml`: the stack plus `cloudflared`. No host ports are bound, so nothing clashes with the server's nginx on 80/443.
+- `deploy/env.production.example`: template for `/home/deploy/rentbook/.env` (never committed), including `CLOUDFLARE_TUNNEL_TOKEN`. Empty payment/SMS keys keep the mock providers.
+
+`NEXT_PUBLIC_*` values are baked into the web bundles at build time from `API_PUBLIC_URL`, `WEB_URL` and `PARTNER_URL`, so changing a domain needs a redeploy.
+
+## 2. Useful commands on the server
 
 ```bash
-# On a fresh Ubuntu server with Docker installed
-git clone https://github.com/shafikcmt/rentbook.git && cd rentbook
-cp .env.example deploy/.env
-nano deploy/.env        # fill in the values from the table below
-docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
-
-# First time only: roles, default fares and your super admin
-docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec api npx prisma db seed
+cd /home/deploy/actions-runner-rentbook/_work/rentbook/rentbook
+alias rb='ENV_FILE=/home/deploy/rentbook/.env docker compose -p rentbook -f deploy/docker-compose.prod.yml --env-file /home/deploy/rentbook/.env'
+rb ps                      # status
+rb logs -f api             # API logs
+rb exec api npx prisma db seed   # first time only: roles, default fares, super admin
+rb up -d                   # after editing .env (URL changes need Actions → Deploy → Run workflow)
 ```
 
-Point the DNS `A` record of `api.…` to the server. Caddy gets the HTTPS certificate automatically.
-Migrations run on every start (`prisma migrate deploy`). Uploads (NID, licence, vehicle photos) live in the `uploads` volume: back it up together with the database.
-
-Backups (daily cron):
+Backups (daily cron, keep 14 days):
 
 ```bash
-docker compose -f deploy/docker-compose.prod.yml exec -T db pg_dump -U rentbook rentbook | gzip > backup-$(date +%F).sql.gz
+0 3 * * * docker exec rentbook-db-1 pg_dump -U rentbook rentbook | gzip > /home/deploy/rentbook/backups/db-$(date +\%F).sql.gz && find /home/deploy/rentbook/backups -mtime +14 -delete
 ```
 
-## 2. Web apps (Vercel)
+Uploads (NID, licence, vehicle photos) are in the `rentbook_uploads` Docker volume: back it up too.
 
-Create three Vercel projects from the same repo, each with **Root Directory** set to `apps/web`, `apps/admin` and `apps/partner`. Vercel detects Turborepo and pnpm by itself.
-
-Environment variables for all three:
-
-```
-NEXT_PUBLIC_API_URL=https://api.rentbook.com.bd
-NEXT_PUBLIC_SOCKET_URL=https://api.rentbook.com.bd
-NEXT_PUBLIC_SITE_URL=https://rentbook.com.bd
-NEXT_PUBLIC_WEB_URL=https://rentbook.com.bd
-NEXT_PUBLIC_PARTNER_URL=https://partner.rentbook.com.bd
-```
-
-## 3. API environment (`deploy/.env`)
+## 3. Server environment (`/home/deploy/rentbook/.env`)
 
 | Variable                                                                                                                               | What to put                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `API_DOMAIN`                                                                                                                           | `api.rentbook.com.bd`                                                                                 |
 | `POSTGRES_PASSWORD`                                                                                                                    | A long random password                                                                                |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`                                                                                              | Two different long random strings (`openssl rand -hex 32`)                                            |
-| `API_PUBLIC_URL`                                                                                                                       | `https://api.rentbook.com.bd`                                                                         |
-| `WEB_URL`                                                                                                                              | `https://rentbook.com.bd`                                                                             |
-| `PARTNER_URL`                                                                                                                          | `https://partner.rentbook.com.bd`                                                                     |
+| `API_PUBLIC_URL`                                                                                                                       | `https://rentbook-api.shafiqul.dev`                                                                   |
+| `WEB_URL`                                                                                                                              | `https://rentbook.shafiqul.dev`                                                                       |
+| `PARTNER_URL`                                                                                                                          | `https://rentbook-partner.shafiqul.dev`                                                               |
 | `CORS_ORIGINS`                                                                                                                         | The three website URLs, comma separated                                                               |
 | `SUPER_ADMIN_PHONE`                                                                                                                    | Your phone number (used by the seed)                                                                  |
 | `SMS_PROVIDER`, `SMS_API_KEY`, `SMS_SENDER_ID`                                                                                         | `bulksmsbd` + your key and sender ID (or `http` + `SMS_HTTP_URL`)                                     |

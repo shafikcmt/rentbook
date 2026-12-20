@@ -25,7 +25,7 @@ export {
   styles,
 } from './ui';
 export { LoginScreen } from './login';
-export { TripMap, type Point } from './map';
+export { RequestsMap, TripMap, type Point, type RequestPin } from './map';
 export { registerForPush, unregisterPush, onNotificationTap } from './push';
 export { StarInput, RatingText } from './stars';
 export { SupportCenter } from './support';

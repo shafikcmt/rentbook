@@ -23,6 +23,11 @@ export function haversineKm(a: LatLng, b: LatLng): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/** "2.4 km away": straight-line distance from the driver to a pickup, one decimal. */
+export function awayKm(from: LatLng, pickup: LatLng): number {
+  return Math.round(haversineKm(from, pickup) * 10) / 10;
+}
+
 /**
  * Road distance estimate when no maps provider is configured.
  * Bangladesh roads wind around rivers, so straight-line distance is multiplied by a road factor.

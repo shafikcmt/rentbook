@@ -23,10 +23,13 @@ export function RequestCard({
   trip,
   onAccepted,
   onChanged,
+  highlighted,
 }: {
   trip: TripDto;
   onAccepted: (t: TripDto) => void;
   onChanged: () => void;
+  /** Picked on the bookings map */
+  highlighted?: boolean;
 }) {
   const { m, f, money, num, dateTime } = useI18n();
   const errorText = useErrorText();
@@ -41,7 +44,7 @@ export function RequestCard({
   const bidding = trip.pricingMode === 'BIDDING';
 
   return (
-    <Card>
+    <Card style={highlighted ? { borderWidth: 2, borderColor: colors.primary } : undefined}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Text style={{ fontSize: 26 }}>{vehicleEmoji[trip.vehicleType]}</Text>
         <View style={{ flex: 1, gap: 2 }}>

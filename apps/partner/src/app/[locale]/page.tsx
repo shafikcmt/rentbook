@@ -1,11 +1,20 @@
 'use client';
 
-import { ACTIVE_TRIP_STATUSES, type TripDto } from '@rentbook/types';
-import { Alert, Button, Card, EmptyState, LoadingBlock, StatCard } from '@rentbook/ui';
-import { api, money, number, useAction, useApi, useErrorText } from '@rentbook/ui/client';
-import { Banknote, Inbox, Power, Radio, Route, Wallet } from 'lucide-react';
+import { ACTIVE_TRIP_STATUSES, awayKm, type TripDto } from '@rentbook/types';
+import { Alert, Button, Card, EmptyState, LoadingBlock, Segmented, StatCard } from '@rentbook/ui';
+import {
+  api,
+  money,
+  number,
+  RequestsMap,
+  useAction,
+  useApi,
+  useErrorText,
+  type RequestPin,
+} from '@rentbook/ui/client';
+import { Banknote, Inbox, List, Map as MapIcon, Power, Radio, Route, Wallet } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLiveLocation } from '@/components/live-location';
 import { useProfile } from '@/components/partner-context';
 import { PartnerShell } from '@/components/partner-shell';
@@ -42,19 +51,61 @@ function Dashboard() {
   const active = trips.data?.find((x) => ACTIVE_TRIP_STATUSES.includes(x.status)) ?? null;
   const current =
     justAccepted && (!active || active.id === justAccepted.id) ? justAccepted : active;
-  const sharing = useLiveLocation(!!current && ACTIVE_TRIP_STATUSES.includes(current.status));
+  const onTrip = !!current && ACTIVE_TRIP_STATUSES.includes(current.status);
+  const gps = useLiveLocation(online, onTrip);
+  const sharing = gps.sharing;
+
+  // Distance from where I am right now (falls back to the server's last known position).
+  const list = useMemo(
+    () =>
+      (requests.data ?? []).map((trip) =>
+        gps.position
+          ? { ...trip, awayKm: awayKm(gps.position, { lat: trip.pickupLat, lng: trip.pickupLng }) }
+          : trip,
+      ),
+    [requests.data, gps.position],
+  );
+  // Dashboard renders after login on the client, so localStorage is available here.
+  const [view, setView] = useState<'map' | 'list'>(() =>
+    typeof window !== 'undefined' && localStorage.getItem('rb.requestsView') === 'list'
+      ? 'list'
+      : 'map',
+  );
+  const changeView = (v: 'map' | 'list') => {
+    setView(v);
+    localStorage.setItem('rb.requestsView', v);
+  };
+  const [selected, setSelected] = useState<string | null>(null);
+  const pins: RequestPin[] = useMemo(
+    () =>
+      list.map((trip) => ({
+        id: trip.id,
+        lat: trip.pickupLat,
+        lng: trip.pickupLng,
+        bidding: trip.pricingMode === 'BIDDING',
+        label:
+          trip.pricingMode === 'FIXED' ? money(trip.estimatedFare, locale) : t('partner.mapBid'),
+        title: trip.pickupAddress,
+        subtitle: [
+          trip.awayKm != null ? t('nearby.away', { km: number(trip.awayKm, locale) }) : null,
+          `→ ${trip.dropAddress}`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+    [list, locale, t],
+  );
+  const showCard = (id: string) => {
+    setSelected(id);
+    document
+      .getElementById(`request-${id}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   const sendLocation = useCallback(async (isOnline: boolean) => {
     const pos = await position();
     await api('/partner/online', { body: { online: isOnline, ...(pos ?? {}) } });
   }, []);
-
-  // While online, refresh location every 2 minutes so nearby matching stays right.
-  useEffect(() => {
-    if (!online) return;
-    const id = window.setInterval(() => void sendLocation(true).catch(() => undefined), 120_000);
-    return () => window.clearInterval(id);
-  }, [online, sendLocation]);
 
   const goOnline = async (next: boolean) => {
     const ok = await toggle.run(async () => {
@@ -154,17 +205,62 @@ function Dashboard() {
 
       {online && !blocked ? (
         <section>
-          <h2 className="mb-2 font-semibold">{t('partner.openRequests')}</h2>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h2 className="font-semibold">{t('partner.openRequests')}</h2>
+            <Segmented
+              className="w-56"
+              value={view}
+              onChange={changeView}
+              options={[
+                {
+                  value: 'map',
+                  label: (
+                    <span className="flex items-center justify-center gap-1.5">
+                      <MapIcon className="size-4" />
+                      {t('partner.mapShow')}
+                    </span>
+                  ),
+                },
+                {
+                  value: 'list',
+                  label: (
+                    <span className="flex items-center justify-center gap-1.5">
+                      <List className="size-4" />
+                      {t('partner.mapHide')}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </div>
+          {view === 'map' ? (
+            <Card className="mb-3 overflow-hidden p-0">
+              <RequestsMap
+                me={gps.position}
+                pins={pins}
+                selectedId={selected}
+                onSelect={setSelected}
+                onDetails={showCard}
+                labels={{ me: t('partner.mapYou'), details: t('partner.mapDetails') }}
+                className="h-72 w-full sm:h-96"
+              />
+              <p className="px-4 py-2.5 text-xs text-muted-foreground">
+                {gps.denied || !gps.position ? t('partner.mapNoGps') : t('partner.mapHint')}
+              </p>
+            </Card>
+          ) : null}
           {requests.loading ? (
             <LoadingBlock />
           ) : requests.error ? (
             <Alert variant="danger">{errorText(requests.error)}</Alert>
-          ) : requests.data?.length ? (
+          ) : list.length ? (
             <div className="flex flex-col gap-3">
-              {requests.data.map((trip) => (
+              {list.map((trip) => (
                 <RequestCard
                   key={trip.id}
                   trip={trip}
+                  highlighted={trip.id === selected}
+                  onFocus={() => setSelected(trip.id)}
                   onAccepted={(accepted) => {
                     setJustAccepted(accepted);
                     void trips.reload();

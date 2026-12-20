@@ -7,17 +7,21 @@ import {
   Empty,
   Loading,
   Muted,
+  RequestsMap,
   Screen,
+  Segmented,
+  storage,
   useAction,
   useApi,
   useErrorText,
   useI18n,
+  type RequestPin,
 } from '@rentbook/mobile';
-import { ACTIVE_TRIP_STATUSES, type TripDto } from '@rentbook/types';
+import { ACTIVE_TRIP_STATUSES, awayKm, type TripDto } from '@rentbook/types';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Linking, RefreshControl, Text, View } from 'react-native';
-import { currentPosition, useLiveLocation } from '@/location';
+import { currentPosition, useLiveLocation, useMyPosition } from '@/location';
 import { useProfile } from '@/profile';
 import { RequestCard } from '@/request-card';
 import { TripActions } from '@/trip-actions';
@@ -36,7 +40,7 @@ function Stat({ label, value, danger }: { label: string; value: string; danger?:
 }
 
 export default function HomeScreen() {
-  const { m, money, num } = useI18n();
+  const { m, f, money, num } = useI18n();
   const router = useRouter();
   const errorText = useErrorText();
   const profile = useProfile();
@@ -57,6 +61,47 @@ export default function HomeScreen() {
     body: m.driver.bgNotifBody,
   });
   const sharing = location.mode !== 'off';
+
+  // Bookings map: where I am now, and how far each pickup is from here.
+  const here = useMyPosition(online && !blocked);
+  const list = useMemo(
+    () =>
+      (requests.data ?? []).map((trip) =>
+        here
+          ? { ...trip, awayKm: awayKm(here, { lat: trip.pickupLat, lng: trip.pickupLng }) }
+          : trip,
+      ),
+    [requests.data, here],
+  );
+  const [view, setView] = useState<'map' | 'list'>('map');
+  useEffect(() => {
+    void storage.get('rb.requestsView').then((v) => {
+      if (v === 'list') setView('list');
+    });
+  }, []);
+  const [selected, setSelected] = useState<string | null>(null);
+  const pins: RequestPin[] = useMemo(
+    () =>
+      list.map((trip) => ({
+        id: trip.id,
+        lat: trip.pickupLat,
+        lng: trip.pickupLng,
+        bidding: trip.pricingMode === 'BIDDING',
+        label: trip.pricingMode === 'FIXED' ? money(trip.estimatedFare) : m.partner.mapBid,
+        title: trip.pickupAddress,
+        subtitle: [
+          trip.awayKm != null ? f(m.nearby.away, { km: num(trip.awayKm) }) : null,
+          `→ ${trip.dropAddress}`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+    [list, m, f, money, num],
+  );
+  // The booking picked on the map comes first in the list, right under the map.
+  const ordered = selected
+    ? [...list.filter((x) => x.id === selected), ...list.filter((x) => x.id !== selected)]
+    : list;
 
   const goOnline = async (next: boolean) => {
     const ok = await toggle.run(async () => {
@@ -175,15 +220,41 @@ export default function HomeScreen() {
       {online && !blocked ? (
         <View style={{ gap: 8 }}>
           <Text style={{ fontSize: 17, fontWeight: '700' }}>{m.partner.openRequests}</Text>
+          <Segmented
+            value={view}
+            onChange={(v) => {
+              setView(v);
+              void storage.set('rb.requestsView', v);
+            }}
+            options={[
+              { value: 'map', label: `🗺️ ${m.partner.mapShow}` },
+              { value: 'list', label: `☰ ${m.partner.mapHide}` },
+            ]}
+          />
+          {view === 'map' ? (
+            <View style={{ gap: 6 }}>
+              <RequestsMap
+                me={here}
+                pins={pins}
+                selectedId={selected}
+                onSelect={setSelected}
+                labels={{ me: m.partner.mapYou, details: m.partner.mapDetails }}
+              />
+              <Muted style={{ fontSize: 12 }}>
+                {here ? m.partner.mapHint : m.partner.mapNoGps}
+              </Muted>
+            </View>
+          ) : null}
           {requests.loading ? <Loading /> : null}
           {requests.error ? <Banner tone="danger">{errorText(requests.error)}</Banner> : null}
           {requests.data && !requests.data.length ? (
             <Empty icon="📭" title={m.partner.noRequests} />
           ) : null}
-          {requests.data?.map((trip) => (
+          {ordered.map((trip) => (
             <RequestCard
               key={trip.id}
               trip={trip}
+              highlighted={trip.id === selected}
               onAccepted={(t) => {
                 setJustChanged(t);
                 void trips.reload();

@@ -1,36 +1,47 @@
 'use client';
 
+import type { MapPoint } from '@rentbook/ui/client';
 import { api } from '@rentbook/ui/client';
 import { useEffect, useState } from 'react';
 
-const MIN_GAP_MS = 10_000;
+const TRIP_GAP_MS = 10_000;
+const IDLE_GAP_MS = 60_000;
 
 /**
- * While `enabled` (online with an active trip), watch GPS and send the position
- * at most every 10 seconds so the customer sees the driver move on the map.
+ * While online, watch GPS and keep the server updated:
+ * every ~10 s during a trip (customer's live map), every ~1 min otherwise (nearby matching
+ * and the "km away" on each booking). Returns the latest position for the bookings map.
  */
-export function useLiveLocation(enabled: boolean) {
-  const [sharing, setSharing] = useState(false);
+export function useLiveLocation(online: boolean, onTrip: boolean) {
+  const [position, setPosition] = useState<MapPoint | null>(null);
+  const [denied, setDenied] = useState(false);
   useEffect(() => {
-    if (!enabled || !navigator.geolocation) return;
+    if (!online || !navigator.geolocation) return;
+    const gap = onTrip ? TRIP_GAP_MS : IDLE_GAP_MS;
     let last = 0;
     const id = navigator.geolocation.watchPosition(
       (p) => {
+        const here = { lat: p.coords.latitude, lng: p.coords.longitude };
+        setPosition(here);
+        setDenied(false);
         const now = Date.now();
-        if (now - last < MIN_GAP_MS) return;
+        if (now - last < gap) return;
         last = now;
-        setSharing(true);
-        void api('/partner/location', {
-          body: { lat: p.coords.latitude, lng: p.coords.longitude },
-        }).catch(() => undefined);
+        void api('/partner/location', { body: here }).catch(() => undefined);
       },
-      () => setSharing(false),
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          setDenied(true);
+          setPosition(null);
+        }
+      },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 },
     );
-    return () => {
-      navigator.geolocation.clearWatch(id);
-      setSharing(false);
-    };
-  }, [enabled]);
-  return enabled && sharing;
+    return () => navigator.geolocation.clearWatch(id);
+  }, [online, onTrip]);
+  return {
+    position: online ? position : null,
+    sharing: online && onTrip && !!position,
+    denied: online && denied,
+  };
 }

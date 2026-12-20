@@ -13,10 +13,16 @@ export function RequestCard({
   trip,
   onAccepted,
   onChanged,
+  highlighted,
+  onFocus,
 }: {
   trip: TripDto;
   onAccepted: (trip: TripDto) => void;
   onChanged: () => void;
+  /** Picked on the bookings map */
+  highlighted?: boolean;
+  /** Tapped in the list: show it on the map */
+  onFocus?: () => void;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -56,8 +62,11 @@ export function RequestCard({
   };
 
   return (
-    <Card className="p-4">
-      <div className="flex items-start gap-3">
+    <Card
+      id={`request-${trip.id}`}
+      className={`scroll-mt-20 p-4 transition ${highlighted ? 'ring-2 ring-primary' : ''}`}
+    >
+      <div className="flex items-start gap-3" onClick={onFocus}>
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
           <Icon className="size-5" />
         </span>

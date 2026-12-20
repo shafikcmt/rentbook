@@ -124,3 +124,31 @@ export function useLiveLocation(
 
   return { mode };
 }
+
+/**
+ * This phone's position for the bookings map, while `enabled` (online, app open).
+ * Separate from the server updates above, which may run in the background task.
+ */
+export function useMyPosition(enabled: boolean) {
+  const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+    void (async () => {
+      const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
+      if (cancelled || perm?.status !== 'granted') return;
+      const s = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.Balanced, timeInterval: 15_000, distanceInterval: 50 },
+        (pos) => setPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      ).catch(() => null);
+      if (cancelled) s?.remove();
+      else sub = s;
+    })();
+    return () => {
+      cancelled = true;
+      sub?.remove();
+    };
+  }, [enabled]);
+  return enabled ? position : null;
+}

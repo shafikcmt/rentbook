@@ -57,7 +57,8 @@ async function refreshTokens(): Promise<boolean> {
         body: JSON.stringify({ refreshToken: auth.refreshToken }),
       });
       if (!res.ok) {
-        await writeAuth(null);
+        // Only a refused refresh token ends the login; a server hiccup must not log out.
+        if (res.status === 400 || res.status === 401 || res.status === 403) await writeAuth(null);
         return false;
       }
       const tokens = (await res.json()) as AuthTokens;

@@ -370,7 +370,8 @@ export class AuthService {
     );
     const refreshToken = await this.jwt.signAsync(
       { sub: userId, typ: 'refresh' } satisfies AccessPayload,
-      { expiresIn: '90d', secret: this.config.getOrThrow('JWT_REFRESH_SECRET') },
+      // Sliding: every refresh issues a new one, so active users stay logged in for good.
+      { expiresIn: '180d', secret: this.config.getOrThrow('JWT_REFRESH_SECRET') },
     );
     return { accessToken, refreshToken };
   }

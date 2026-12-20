@@ -61,9 +61,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const fresh = await api<MeDto>('/auth/me');
       const latest = readAuth();
       if (latest) writeAuth({ ...latest, me: fresh });
-    } catch (error) {
-      const status = (error as { status?: number }).status;
-      if (status === 401 || status === 403) writeAuth(null);
+    } catch {
+      // A 401 here already tried the refresh token: api() logs out only if that was refused.
+      // Anything else (network, deploy restart) keeps the login.
     }
   }, []);
 

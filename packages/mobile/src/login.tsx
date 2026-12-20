@@ -106,6 +106,7 @@ export function LoginScreen({ title, subtitle }: { title?: string; subtitle?: st
           secureTextEntry={!showPassword}
           autoCapitalize="none"
           autoComplete={isNew ? 'new-password' : 'current-password'}
+          textContentType={isNew ? 'newPassword' : 'password'}
           placeholder={isNew ? m.auth.newPasswordPlaceholder : m.auth.passwordPlaceholder}
           maxLength={100}
           style={{ paddingRight: 70 }}
@@ -173,6 +174,8 @@ export function LoginScreen({ title, subtitle }: { title?: string; subtitle?: st
               value={phone}
               onChangeText={setPhone}
               keyboardType={byEmail ? 'email-address' : 'phone-pad'}
+              autoComplete="username"
+              textContentType="username"
               autoCapitalize="none"
               placeholder={byEmail ? m.auth.emailPlaceholder : '01XXXXXXXXX'}
               maxLength={byEmail ? 100 : 14}

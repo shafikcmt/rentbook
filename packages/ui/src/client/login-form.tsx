@@ -26,6 +26,32 @@ import { SocialLogin } from './social-login';
 
 type LoginResult = AuthTokens & { me: MeDto; isNew: boolean };
 
+const LAST_LOGIN_KEY = 'rentbook.lastLogin';
+
+/** The number (or email) used last time on this device, so it is filled in next time. */
+function lastLogin(): string {
+  try {
+    return typeof window === 'undefined' ? '' : (localStorage.getItem(LAST_LOGIN_KEY) ?? '');
+  } catch {
+    return '';
+  }
+}
+
+interface PasswordCredentialCtor {
+  new (data: { id: string; password: string; name?: string }): Credential;
+}
+
+/**
+ * Ask the browser to save the login (Chrome/Edge/Android show "Save password?"), so next time
+ * it is filled in by itself. Other browsers save it from the form's autocomplete fields.
+ */
+function savePassword(id: string, password: string, name?: string) {
+  const Ctor = (window as unknown as { PasswordCredential?: PasswordCredentialCtor })
+    .PasswordCredential;
+  if (!Ctor || !navigator.credentials) return;
+  navigator.credentials.store(new Ctor({ id, password, name: name || id })).catch(() => undefined);
+}
+
 /** Why the SMS code screen is showing: new account, older account without a password, or reset. */
 type CodeMode = 'new' | 'first' | 'reset';
 
@@ -64,7 +90,7 @@ export function LoginForm({
   const errorText = useErrorText();
   const { signIn } = useAuth();
   const [phone, setPhone] = useState(() =>
-    initialPhone && normalizeBdPhone(initialPhone) ? initialPhone : '',
+    initialPhone && normalizeBdPhone(initialPhone) ? initialPhone : lastLogin(),
   );
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -75,7 +101,7 @@ export function LoginForm({
   const [devCode, setDevCode] = useState<string>();
   const [wait, setWait] = useState(0);
   const [phoneError, setPhoneError] = useState<string>();
-  const [byEmail, setByEmail] = useState(false);
+  const [byEmail, setByEmail] = useState(() => phone.includes('@'));
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState<string>();
   const [social, setSocial] = useState<{ token: string; name: string; email: string | null }>();
@@ -91,6 +117,12 @@ export function LoginForm({
   }, [wait]);
 
   const finish = (res: LoginResult) => {
+    try {
+      localStorage.setItem(LAST_LOGIN_KEY, phone.trim());
+    } catch {
+      // private mode: nothing to remember
+    }
+    if (password) savePassword(phone.trim(), password, res.me.name);
     signIn({ accessToken: res.accessToken, refreshToken: res.refreshToken, me: res.me });
     onDone?.(res.me, res.isNew);
   };
@@ -206,6 +238,7 @@ export function LoginForm({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           type={showPassword ? 'text' : 'password'}
+          name="password"
           autoComplete={isNew ? 'new-password' : 'current-password'}
           placeholder={isNew ? t('newPasswordPlaceholder') : t('passwordPlaceholder')}
           className="pr-20 text-lg"
@@ -249,6 +282,10 @@ export function LoginForm({
       }}
     >
       {header}
+      {step !== 'phone' ? (
+        // Lets the browser's password manager pair the password with this number.
+        <input type="text" name="username" autoComplete="username" value={phone} readOnly hidden />
+      ) : null}
       {step === 'phone' ? (
         <>
           {askName ? (
@@ -280,7 +317,8 @@ export function LoginForm({
                 onChange={(e) => setPhone(e.target.value)}
                 type={byEmail ? 'email' : 'tel'}
                 inputMode={byEmail ? 'email' : 'tel'}
-                autoComplete={byEmail ? 'email' : 'tel'}
+                name="username"
+                autoComplete="username"
                 placeholder={byEmail ? t('emailPlaceholder') : '01XXXXXXXXX'}
                 className="pl-10 text-lg tracking-wide"
                 required

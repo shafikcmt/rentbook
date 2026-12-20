@@ -11,6 +11,14 @@ const KNOWN = [
   'NO_BUSINESS_ACCOUNT',
   'BUSINESS_LIMIT_REACHED',
   'SMS_FAILED',
+  'WRONG_PASSWORD',
+  'HAS_PASSWORD',
+  'NO_PASSWORD',
+  'TOO_MANY_TRIES',
+  'EMAIL_NOT_FOUND',
+  'EMAIL_TAKEN',
+  'SOCIAL_FAILED',
+  'SOCIAL_OFF',
 ] as const;
 
 /** Human message for an API error, translated where we know the code. */

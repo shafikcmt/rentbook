@@ -1,14 +1,56 @@
-import { IsIn, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
+import { PASSWORD_MIN } from '@rentbook/types';
+import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 
-export class RequestOtpDto {
+export class PhoneDto {
+  /** Mobile number, or the email saved on the account */
   @IsString()
-  @MaxLength(20)
+  @MaxLength(100)
   phone: string;
 }
 
-export class VerifyOtpDto {
+export class LoginDto {
+  /** Mobile number, or the email saved on the account */
   @IsString()
-  @MaxLength(20)
+  @MaxLength(100)
+  phone: string;
+
+  @IsString()
+  @MaxLength(100)
+  password: string;
+
+  /** From `POST /auth/social`: links Google/Facebook to this account */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  socialToken?: string;
+}
+
+export class SocialDto {
+  @IsIn(['google', 'facebook'])
+  provider: 'google' | 'facebook';
+
+  /** Google ID token (credential) or Facebook user access token */
+  @IsString()
+  @MaxLength(4000)
+  token: string;
+}
+
+export class RequestOtpDto {
+  /** Mobile number, or the email saved on the account */
+  @IsString()
+  @MaxLength(100)
+  phone: string;
+
+  /** `reset` = forgot password. Otherwise it only works for numbers without a password. */
+  @IsOptional()
+  @IsIn(['signup', 'reset'])
+  purpose?: 'signup' | 'reset';
+}
+
+export class VerifyOtpDto {
+  /** Mobile number, or the email saved on the account */
+  @IsString()
+  @MaxLength(100)
   phone: string;
 
   @IsString()
@@ -25,6 +67,23 @@ export class VerifyOtpDto {
   @IsString()
   @MaxLength(12)
   ref?: string;
+
+  /** New password, saved once the code checks out (sign-up, first login, forgot password) */
+  @IsOptional()
+  @IsString()
+  @Length(PASSWORD_MIN, 100)
+  password?: string;
+
+  /** Optional email at sign-up; it can be used to log in later */
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(100)
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  socialToken?: string;
 }
 
 export class RefreshDto {

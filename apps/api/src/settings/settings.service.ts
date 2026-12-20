@@ -19,6 +19,10 @@ export const SETTING_FIELDS = {
   google_verification: /^[A-Za-z0-9_-]{20,80}$/,
   bing_verification: /^[A-Za-z0-9_-]{20,80}$/,
   fb_domain_verification: /^[A-Za-z0-9]{20,60}$/,
+  // Social login (public IDs; the Facebook secret stays on the server)
+  google_client_id: /^[0-9]{6,30}-[a-z0-9]{10,64}\.apps\.googleusercontent\.com$/,
+  fb_login_app_id: /^[0-9]{8,20}$/,
+  fb_app_secret: /^[a-f0-9]{32}$/,
   // Contact buttons (public)
   support_phone: /^01[3-9][0-9]{8}$/,
   whatsapp_phone: /^01[3-9][0-9]{8}$/,
@@ -46,11 +50,13 @@ export const PUBLIC_SETTING_KEYS: SettingKey[] = [
   'google_verification',
   'bing_verification',
   'fb_domain_verification',
+  'google_client_id',
+  'fb_login_app_id',
   'support_phone',
   'whatsapp_phone',
 ];
 
-const SECRET_KEYS: SettingKey[] = ['fb_capi_token'];
+const SECRET_KEYS: SettingKey[] = ['fb_capi_token', 'fb_app_secret'];
 
 /** Defaults; env vars with the upper-case key name override them (handy for first deploy). */
 const DEFAULTS: Partial<Record<SettingKey, string>> = {

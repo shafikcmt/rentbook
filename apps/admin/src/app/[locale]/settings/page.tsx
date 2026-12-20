@@ -2,7 +2,15 @@
 
 import { Alert, Button, Card, Field, Input, LoadingBlock, Segmented } from '@rentbook/ui';
 import { api, ApiError, useAction, useApi, useErrorText } from '@rentbook/ui/client';
-import { BarChart3, Megaphone, Phone, Search, SlidersHorizontal, Sparkles } from 'lucide-react';
+import {
+  BarChart3,
+  KeyRound,
+  Megaphone,
+  Phone,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { AdminShell } from '@/components/admin-shell';
@@ -10,7 +18,7 @@ import { AdminShell } from '@/components/admin-shell';
 type Values = Record<string, string>;
 
 const SECTIONS: Array<{
-  key: 'google' | 'meta' | 'other' | 'verify' | 'contact' | 'business';
+  key: 'google' | 'meta' | 'other' | 'verify' | 'login' | 'contact' | 'business';
   icon: ReactNode;
   fields: Array<{ key: string; placeholder: string }>;
 }> = [
@@ -48,6 +56,15 @@ const SECTIONS: Array<{
       { key: 'google_verification', placeholder: '' },
       { key: 'bing_verification', placeholder: '' },
       { key: 'fb_domain_verification', placeholder: '' },
+    ],
+  },
+  {
+    key: 'login',
+    icon: <KeyRound className="size-4" />,
+    fields: [
+      { key: 'google_client_id', placeholder: '1234567890-abc123.apps.googleusercontent.com' },
+      { key: 'fb_login_app_id', placeholder: '1234567890123456' },
+      { key: 'fb_app_secret', placeholder: 'abcdef0123456789…' },
     ],
   },
   {

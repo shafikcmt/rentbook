@@ -82,6 +82,7 @@ cp .env.example .env         # then fill in values
 pnpm db:up                   # start Postgres+PostGIS and Redis (Docker)
 pnpm db:migrate              # prisma migrate dev
 pnpm --filter @rentbook/api prisma:seed   # roles, default fares, super admin
+pnpm --filter @rentbook/api seed:demo     # test customers/owners/drivers/vehicles/trips, password 123456 (-- --remove to delete)
 
 pnpm dev                     # run every app in watch mode
 pnpm --filter @rentbook/web dev           # run one app

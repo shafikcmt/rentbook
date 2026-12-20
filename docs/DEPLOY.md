@@ -37,6 +37,7 @@ alias rb='ENV_FILE=/home/deploy/rentbook/.env docker compose -p rentbook -f depl
 rb ps                      # status
 rb logs -f api             # API logs
 rb exec api npx prisma db seed   # first time only: roles, default fares, super admin
+rb exec api npx tsx prisma/seed-demo.ts            # test accounts (password 123456); add --remove to delete
 rb up -d                   # after editing .env (URL changes need Actions → Deploy → Run workflow)
 ```
 

@@ -57,6 +57,7 @@ export function RequestCard({
         </View>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {trip.requestedYou ? <Badge tone="warning" label={`⭐ ${m.nearby.requestedYou}`} /> : null}
         {trip.awayKm != null ? (
           <Badge tone="primary" label={`📍 ${f(m.nearby.away, { km: num(trip.awayKm) })}`} />
         ) : null}

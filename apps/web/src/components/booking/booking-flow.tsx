@@ -4,6 +4,7 @@ import {
   VehicleType,
   type MeDto,
   type NearbyDto,
+  type NearbyVehicleDto,
   type QuoteDto,
   type TripDto,
   type TripType,
@@ -37,6 +38,7 @@ import { useState } from 'react';
 import { useRouter } from '@/i18n/navigation';
 import { attribution, clientContext, newEventId, savedReferral, track } from '@/lib/tracking';
 import { vehicleIcons } from '../vehicle-icons';
+import { NearbyVehicles, PickedVehicleNote } from './nearby-vehicles';
 import { PlaceInput, type PickedPlace } from './place-input';
 
 const WAIT_OPTIONS = [0, 1, 2, 3, 4, 6, 8, 12];
@@ -79,7 +81,11 @@ export function BookingFlow({
   const business = me?.business?.canInvoice ? me.business : null;
   const nearby = useApi<NearbyDto>(
     pickup ? `/nearby?vehicleType=${vehicle}&lat=${pickup.lat}&lng=${pickup.lng}` : null,
+    { interval: 30_000 },
   );
+  // A vehicle the customer tapped: its driver gets the request first.
+  const [picked, setPicked] = useState<NearbyVehicleDto | null>(null);
+  const chosen = picked && picked.type === vehicle ? picked : null;
   const [quoted, setQuoted] = useState<{ key: string; quote: QuoteDto } | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const quoteAction = useAction();
@@ -142,6 +148,7 @@ export function BookingFlow({
           waitHours: tripType === 'ROUND_TRIP' ? waitHours : undefined,
           note: note.trim() || undefined,
           paymentMethod: payMethod,
+          preferredVehicleId: chosen?.id,
           source: source ?? attribution(),
           tracking: clientContext(eventId),
         },
@@ -185,7 +192,7 @@ export function BookingFlow({
     <div
       id="book"
       className={cn(
-        'w-full scroll-mt-20 rounded-3xl border border-border bg-card p-4 shadow-xl shadow-primary/5 sm:p-6',
+        'w-full min-w-0 scroll-mt-20 rounded-3xl border border-border bg-card p-4 shadow-xl shadow-primary/5 sm:p-6',
         className,
       )}
     >
@@ -234,6 +241,7 @@ export function BookingFlow({
               value={pickup}
               onChange={setPickup}
               allowMyLocation
+              autoLocate={!defaultPickup}
               invalid={showErrors && !pickup}
             />
             <PlaceInput
@@ -248,6 +256,14 @@ export function BookingFlow({
               <p className="text-xs text-destructive">{t('booking.pickFromList')}</p>
             ) : null}
           </div>
+
+          {pickup && nearby.data ? (
+            <NearbyVehicles
+              nearby={nearby.data}
+              selectedId={chosen?.id ?? null}
+              onSelect={setPicked}
+            />
+          ) : null}
 
           <Segmented
             value={tripType}
@@ -367,7 +383,9 @@ export function BookingFlow({
             </div>
           </div>
 
-          {nearby.data ? (
+          {chosen ? (
+            <PickedVehicleNote vehicle={chosen} onRemove={() => setPicked(null)} />
+          ) : nearby.data ? (
             <div className="flex items-center gap-2 rounded-xl bg-secondary px-3 py-2 text-sm text-secondary-foreground">
               <span className="relative flex size-2.5 shrink-0">
                 {nearby.data.count ? (

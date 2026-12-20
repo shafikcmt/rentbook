@@ -199,3 +199,24 @@ export const CHAT_OPEN_STATUSES = [
   'IN_PROGRESS',
   'WAITING',
 ] as const;
+
+// ---------------------------------------------------------------------------
+// "Call this vehicle": the customer taps a nearby vehicle on the booking form
+// ---------------------------------------------------------------------------
+
+/** Seconds the picked driver has the request alone before everyone nearby gets it. */
+export const PREFERRED_DRIVER_SECONDS = 45;
+
+/**
+ * True while a fixed-fare request is held for the driver the customer picked,
+ * so other drivers neither see nor accept it yet. Bidding requests are never held.
+ */
+export function isHeldForPreferred(
+  trip: { preferredDriverId: string | null; pricingMode: string; createdAt: Date },
+  viewerId: string,
+  now: Date = new Date(),
+): boolean {
+  if (!trip.preferredDriverId || trip.preferredDriverId === viewerId) return false;
+  if (trip.pricingMode !== 'FIXED') return false;
+  return now.getTime() - trip.createdAt.getTime() < PREFERRED_DRIVER_SECONDS * 1000;
+}

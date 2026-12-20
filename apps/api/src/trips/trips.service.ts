@@ -13,7 +13,9 @@ import {
   localBdPhone,
   matchingWaves,
   OPEN_TRIP_STATUSES,
+  PREFERRED_DRIVER_SECONDS,
   type NearbyDto,
+  type NearbyVehicleDto,
   type TripDto,
   type VehicleType,
 } from '@rentbook/types';
@@ -127,6 +129,13 @@ export class TripsService {
       discount,
       paymentMethod: dto.paymentMethod ?? 'CASH',
       businessId,
+      // A vehicle that went offline or busy meanwhile is simply ignored: everyone nearby gets it.
+      preferredDriverId: dto.preferredVehicleId
+        ? await this.preferredDriver(dto.preferredVehicleId, dto.vehicleType, {
+            lat: dto.pickupLat,
+            lng: dto.pickupLng,
+          })
+        : null,
     };
 
     let trip;
@@ -157,10 +166,11 @@ export class TripsService {
   /** Online, approved vehicles of a type near a point, nearest first (PostGIS). */
   private async nearbyDrivers(vehicleType: string, lat: number, lng: number, radiusM: number) {
     return this.prisma.$queryRaw<
-      Array<{ userId: string; distanceM: number; rating: number | null }>
+      Array<{ userId: string; vehicleId: string; distanceM: number; rating: number | null }>
     >`
       SELECT DISTINCT ON (COALESCE(v."driverId", v."ownerId"))
         COALESCE(v."driverId", v."ownerId") AS "userId",
+        v.id AS "vehicleId",
         ST_Distance(v.location, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography) AS "distanceM",
         CASE WHEN u."ratingCount" > 0 THEN u."ratingAvg" ELSE NULL END AS rating
       FROM "Vehicle" v
@@ -187,16 +197,70 @@ export class TripsService {
       LIMIT 200`;
   }
 
-  /** "4 cars nearby · arrives in ~6 min" on the booking form. */
+  /**
+   * "4 cars nearby · arrives in ~6 min" on the booking form, plus the nearest few vehicles
+   * the customer can tap to call. Positions are rounded to ~100 m and only first names shown.
+   */
   async nearby(vehicleType: VehicleType, lat: number, lng: number): Promise<NearbyDto> {
     const rows = await this.nearbyDrivers(vehicleType, lat, lng, 15_000);
-    if (!rows.length) return { count: 0, nearestKm: null, etaMinutes: null };
+    if (!rows.length) return { count: 0, nearestKm: null, etaMinutes: null, vehicles: [] };
     const nearestKm = Math.min(...rows.map((r) => Number(r.distanceM))) / 1000;
+    const nearest = [...rows]
+      .sort((a, b) => Number(a.distanceM) - Number(b.distanceM))
+      .slice(0, 10);
+    const details = await this.prisma.vehicle.findMany({
+      where: { id: { in: nearest.map((r) => r.vehicleId) } },
+      select: {
+        id: true,
+        type: true,
+        brand: true,
+        model: true,
+        color: true,
+        lat: true,
+        lng: true,
+        driver: { select: { name: true, ratingAvg: true, ratingCount: true } },
+        owner: { select: { name: true, ratingAvg: true, ratingCount: true } },
+      },
+    });
+    const byId = new Map(details.map((v) => [v.id, v]));
+    const round = (n: number) => Math.round(n * 1000) / 1000;
+    const vehicles: NearbyVehicleDto[] = [];
+    for (const r of nearest) {
+      const v = byId.get(r.vehicleId);
+      if (!v || v.lat == null || v.lng == null) continue;
+      const person = v.driver ?? v.owner;
+      const km = Number(r.distanceM) / 1000;
+      vehicles.push({
+        id: v.id,
+        type: v.type,
+        brand: v.brand,
+        model: v.model,
+        color: v.color,
+        driverName: person.name?.trim().split(/\s+/)[0] ?? null,
+        rating: person.ratingCount > 0 ? Math.round(person.ratingAvg * 10) / 10 : null,
+        trips: person.ratingCount,
+        lat: round(v.lat),
+        lng: round(v.lng),
+        distanceKm: Math.round(km * 10) / 10,
+        etaMinutes: etaMinutes(km * 1.3),
+      });
+    }
     return {
       count: rows.length,
       nearestKm: Math.round(nearestKm * 10) / 10,
       etaMinutes: etaMinutes(nearestKm * 1.3),
+      vehicles,
     };
+  }
+
+  /** Driver of a vehicle the customer tapped, if it is still free and near the pickup. */
+  private async preferredDriver(
+    vehicleId: string,
+    vehicleType: string,
+    pickup: { lat: number; lng: number },
+  ): Promise<string | null> {
+    const rows = await this.nearbyDrivers(vehicleType, pickup.lat, pickup.lng, 30_000);
+    return rows.find((r) => r.vehicleId === vehicleId)?.userId ?? null;
   }
 
   /**
@@ -213,9 +277,10 @@ export class TripsService {
     pickupAddress: string;
     dropAddress: string;
     estimatedFare: number | null;
+    preferredDriverId: string | null;
   }) {
     const radiusM = (trip.pricingMode === 'BIDDING' ? 150 : 30) * 1000;
-    const rows = (
+    let rows = (
       await this.nearbyDrivers(trip.vehicleType, trip.pickupLat, trip.pickupLng, radiusM)
     ).map((r) => ({ ...r, distanceM: Number(r.distanceM) }));
     const message = (km?: number) => ({
@@ -228,6 +293,34 @@ export class TripsService {
           : ''),
       data: { requestId: trip.id },
     });
+
+    // The customer picked a vehicle: its driver hears first, with the pickup address.
+    const preferred = trip.preferredDriverId;
+    if (preferred) {
+      const mine = rows.find((r) => r.userId === preferred);
+      const base = message(mine ? mine.distanceM / 1000 : undefined);
+      void this.push.toUsers([preferred], { ...base, title: 'গ্রাহক আপনার গাড়ি ডেকেছেন' }, 'driver');
+      rows = rows.filter((r) => r.userId !== preferred);
+      if (trip.pricingMode === 'FIXED') {
+        // Everyone else gets it only if the picked driver does not accept in time.
+        setTimeout(() => {
+          void (async () => {
+            const still = await this.prisma.trip.findUnique({
+              where: { id: trip.id },
+              select: { status: true },
+            });
+            if (still?.status !== 'REQUESTED') return;
+            this.realtime.emitRequest(trip.vehicleType, 'request:new', { id: trip.id });
+            await this.push.toUsers(
+              rows.map((r) => r.userId),
+              message(),
+              'driver',
+            );
+          })().catch(() => undefined);
+        }, PREFERRED_DRIVER_SECONDS * 1000).unref();
+        return;
+      }
+    }
     if (trip.pricingMode === 'BIDDING') {
       await this.push.toUsers(
         rows.map((r) => r.userId),

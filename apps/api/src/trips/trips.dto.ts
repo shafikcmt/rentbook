@@ -58,6 +58,12 @@ export class CreateTripDto {
   @MaxLength(300)
   note?: string;
 
+  /** Vehicle the customer tapped on the booking map: its driver gets the request first */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  preferredVehicleId?: string;
+
   /** Ad attribution, e.g. "fb:truck-dhaka" or utm_campaign */
   @IsOptional()
   @IsString()

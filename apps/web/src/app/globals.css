@@ -3,7 +3,7 @@
 @utility field-input {
   width: 100%;
   background: transparent;
-  font-size: 0.95rem;
+  font-size: 1rem; /* 16px+: phones do not zoom in when the box is tapped */
   font-weight: 500;
   outline: none;
   &::placeholder {

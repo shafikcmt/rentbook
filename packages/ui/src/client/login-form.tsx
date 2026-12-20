@@ -64,7 +64,7 @@ type CodeMode = 'new' | 'first' | 'reset';
  * Also: log in by email + password, or "Continue with Google / Facebook" (the first time,
  * the mobile number is added once so trips can work).
  *
- * `askName` shows a name field for first-time customers.
+ * `askName` makes the name required when a new account is created (never asked at login).
  */
 export function LoginForm({
   askName = false,
@@ -292,19 +292,6 @@ export function LoginForm({
       ) : null}
       {step === 'phone' ? (
         <>
-          {askName ? (
-            <Field label={t('name')}>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('namePlaceholder')}
-                autoComplete="name"
-                required
-                minLength={2}
-                maxLength={60}
-              />
-            </Field>
-          ) : null}
           {social ? (
             <Alert variant="info">{t('linkSocial', { name: social.name || '🙂' })}</Alert>
           ) : null}
@@ -369,13 +356,16 @@ export function LoginForm({
               minLength={4}
             />
           </Field>
-          {codeMode === 'new' && !askName ? (
-            <Field label={t('name')}>
+          {codeMode === 'new' ? (
+            // Only a new account is asked for a name; existing accounts never see it.
+            <Field label={t('name')} optional={askName ? undefined : tc('optional')}>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t('namePlaceholder')}
                 autoComplete="name"
+                required={askName}
+                minLength={askName ? 2 : undefined}
                 maxLength={60}
               />
             </Field>

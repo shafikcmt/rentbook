@@ -56,7 +56,7 @@ export const bn: Messages = {
     TRUCK: 'ট্রাক',
   },
   auth: {
-    title: 'মোবাইল নম্বর দিয়ে লগইন করুন',
+    title: 'লগইন বা নতুন অ্যাকাউন্ট',
     subtitle: 'নতুন হলে একবার SMS কোড দিয়ে নম্বর যাচাই হবে, এরপর পাসওয়ার্ড দিয়ে লগইন।',
     phone: 'মোবাইল নম্বর',
     name: 'আপনার নাম',
@@ -90,6 +90,8 @@ export const bn: Messages = {
     createAccount: 'অ্যাকাউন্ট খুলুন',
     savePassword: 'পাসওয়ার্ড সেভ করে লগইন',
     phoneOrEmail: 'মোবাইল নম্বর বা ইমেইল',
+    phoneOrEmailPlaceholder: '01XXXXXXXXX বা ইমেইল',
+    invalidPhoneOrEmail: '01712345678 এর মতো মোবাইল নম্বর বা আপনার ইমেইল দিন',
     email: 'ইমেইল',
     emailPlaceholder: 'you@example.com',
     or: 'অথবা',

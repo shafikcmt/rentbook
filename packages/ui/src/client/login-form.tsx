@@ -101,7 +101,6 @@ export function LoginForm({
   const [devCode, setDevCode] = useState<string>();
   const [wait, setWait] = useState(0);
   const [phoneError, setPhoneError] = useState<string>();
-  const [byEmail, setByEmail] = useState(() => phone.includes('@'));
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState<string>();
   const [social, setSocial] = useState<{ token: string; name: string; email: string | null }>();
@@ -144,13 +143,19 @@ export function LoginForm({
     }
   };
 
+  const isEmail = phone.includes('@');
+
   const start = async () => {
-    if (byEmail) {
-      if (!phone.includes('@')) return;
+    // One field: a mobile number or an email, whichever the person signed up with.
+    if (isEmail) {
+      if (!/^\S+@\S+\.\S+$/.test(phone.trim())) {
+        setPhoneError(t('invalidPhoneOrEmail'));
+        return;
+      }
     } else {
       const normalized = normalizeBdPhone(phone);
       if (!normalized) {
-        setPhoneError(t('invalidPhone'));
+        setPhoneError(t('invalidPhoneOrEmail'));
         return;
       }
       onPhoneReady?.(normalized, name);
@@ -211,7 +216,6 @@ export function LoginForm({
       // First time with this Google/Facebook account: add the mobile number once.
       setSocial({ token: res.socialToken, name: res.name, email: res.email });
       if (!name && res.name) setName(res.name);
-      setByEmail(false);
       setPhone('');
       backToPhone();
     } else {
@@ -304,40 +308,27 @@ export function LoginForm({
           {social ? (
             <Alert variant="info">{t('linkSocial', { name: social.name || '🙂' })}</Alert>
           ) : null}
-          <Field label={byEmail ? t('email') : t('phone')} error={phoneError}>
+          <Field label={t('phoneOrEmail')} error={phoneError}>
             <div className="relative">
-              {byEmail ? (
+              {isEmail ? (
                 <Mail className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               ) : (
                 <Phone className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               )}
               <Input
-                key={byEmail ? 'email' : 'phone'}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                type={byEmail ? 'email' : 'tel'}
-                inputMode={byEmail ? 'email' : 'tel'}
+                type="text"
                 name="username"
                 autoComplete="username"
-                placeholder={byEmail ? t('emailPlaceholder') : '01XXXXXXXXX'}
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder={t('phoneOrEmailPlaceholder')}
                 className="pl-10 text-lg tracking-wide"
                 required
               />
             </div>
           </Field>
-          {social ? null : (
-            <button
-              type="button"
-              className="-mt-2 min-h-11 self-start text-sm font-medium text-primary"
-              onClick={() => {
-                setByEmail((v) => !v);
-                setPhone('');
-                setPhoneError(undefined);
-              }}
-            >
-              {byEmail ? t('phone') : t('email')} →
-            </button>
-          )}
         </>
       ) : step === 'password' ? (
         <>

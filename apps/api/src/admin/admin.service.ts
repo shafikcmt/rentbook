@@ -214,7 +214,7 @@ export class AdminService {
 
   /**
    * Add a driver/owner from the admin panel (field sign-ups). The admin has seen the papers,
-   * so the account (and the vehicle, if given) is approved now. They log in later with an OTP.
+   * so the account (and the vehicle, if given) is approved now. On first login they get one OTP and set a password.
    */
   async addDriver(dto: AdminAddDriverDto) {
     const phone = normalizeBdPhone(dto.phone);

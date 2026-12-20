@@ -29,6 +29,7 @@ export interface AuthTokens {
 export interface MeDto {
   id: string;
   phone: string;
+  email: string | null;
   name: string;
   locale: string;
   status: UserStatus;
@@ -53,8 +54,30 @@ export interface MyBusinessDto {
   canInvoice: boolean;
 }
 
+/** Why an OTP is sent: a new account / first password, or "forgot password". */
+export type OtpPurpose = 'signup' | 'reset';
+
+/** `POST /auth/start`: which login step comes next for this number. */
+export interface AuthStartResult {
+  exists: boolean;
+  /** true: ask for the password. false: send one OTP and let them set a password. */
+  hasPassword: boolean;
+}
+
+export type SocialProvider = 'google' | 'facebook';
+
+/**
+ * `POST /auth/social`. A linked account logs straight in. Otherwise the app asks for the
+ * mobile number once (password or one SMS code) and sends `socialToken` with it to link.
+ */
+export type SocialLoginResult =
+  | (AuthTokens & { me: MeDto; isNew: boolean; needsPhone?: false })
+  | { needsPhone: true; socialToken: string; name: string; email: string | null };
+
 export interface OtpRequestResult {
   sent: true;
+  /** Masked number the SMS went to, e.g. "+88017•••••779" (useful when logging in by email) */
+  sentTo?: string;
   /** Only returned when SMS_PROVIDER=console (development / demo) */
   devCode?: string;
 }

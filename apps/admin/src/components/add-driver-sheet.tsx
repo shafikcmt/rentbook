@@ -26,7 +26,7 @@ const empty = {
 
 /**
  * Field sign-up: the admin enters a driver and their vehicle, both approved at once.
- * The driver later logs in with an OTP to the same number.
+ * The driver's first login sends one OTP to this number, then they set a password.
  */
 export function AddDriverSheet({
   open,

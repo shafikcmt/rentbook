@@ -3,7 +3,7 @@
  *   pnpm --filter @rentbook/api smoke            (API on http://localhost:4000)
  *   API_URL=https://api.example.com pnpm --filter @rentbook/api smoke
  *
- * Covers: OTP login, quote, fixed trip, partner sign-up, admin approval, accept,
+ * Covers: password login (OTP only at sign-up / forgot password), email login, quote, fixed trip, partner sign-up, admin approval, accept,
  * status steps, cash completion + commission, bidding route, bKash (mock) dues payment.
  * Phase 2: live location, online (bKash) trip payment, ratings both ways, support tickets, push tokens.
  * Phase 3: nearby vehicles, Nagad/card payments, chat, trip sharing, SOS, fraud flags, payouts,
@@ -34,7 +34,17 @@ async function call<T = any>(
   return (text ? JSON.parse(text) : null) as T;
 }
 
+const PASSWORD = 'smoke-pass-123';
+
+/** Password login once a password exists; otherwise the one sign-up OTP sets it. */
 async function login(phone: string, name: string, ref?: string) {
+  const start = await call('POST', '/auth/start', undefined, { phone });
+  if (start.hasPassword) {
+    return (await call('POST', '/auth/login', undefined, { phone, password: PASSWORD })) as {
+      accessToken: string;
+      me: { id: string; referralCode: string };
+    };
+  }
   const otp = await call('POST', '/auth/otp/request', undefined, { phone });
   assert.ok(otp.devCode, 'Set SMS_PROVIDER=console to run the smoke test');
   const res = await call('POST', '/auth/otp/verify', undefined, {
@@ -42,11 +52,65 @@ async function login(phone: string, name: string, ref?: string) {
     code: otp.devCode,
     name,
     ref,
+    password: PASSWORD,
   });
   return res as { accessToken: string; me: { id: string; referralCode: string } };
 }
 
+/** OTP only at sign-up / forgot password; normal logins use the password. */
+async function passwordLoginChecks() {
+  const phone = `016${rand()}`;
+  const email = `smoke${rand()}@example.com`;
+  let start = await call('POST', '/auth/start', undefined, { phone });
+  assert.deepEqual(start, { exists: false, hasPassword: false });
+  const otp = await call('POST', '/auth/otp/request', undefined, { phone });
+  const signup = await call('POST', '/auth/otp/verify', undefined, {
+    phone,
+    code: otp.devCode,
+    name: 'Pass User',
+    password: 'first-pass',
+    email,
+  });
+  assert.equal(signup.isNew, true);
+  assert.equal(signup.me.email, email);
+  start = await call('POST', '/auth/start', undefined, { phone });
+  assert.equal(start.hasPassword, true);
+  // No SMS for an account that has a password (unless it is "forgot password")
+  await assert.rejects(call('POST', '/auth/otp/request', undefined, { phone }), /HAS_PASSWORD/);
+  await assert.rejects(
+    call('POST', '/auth/login', undefined, { phone, password: 'wrong-pass' }),
+    /WRONG_PASSWORD/,
+  );
+  const byPhone = await call('POST', '/auth/login', undefined, { phone, password: 'first-pass' });
+  assert.equal(byPhone.me.id, signup.me.id);
+  const byEmail = await call('POST', '/auth/login', undefined, {
+    phone: email.toUpperCase(),
+    password: 'first-pass',
+  });
+  assert.equal(byEmail.me.id, signup.me.id);
+  // Forgot password: one OTP, new password
+  const reset = await call('POST', '/auth/otp/request', undefined, { phone, purpose: 'reset' });
+  assert.ok(reset.sentTo?.includes('•'));
+  await call('POST', '/auth/otp/verify', undefined, {
+    phone,
+    code: reset.devCode,
+    password: 'second-pass',
+  });
+  await assert.rejects(
+    call('POST', '/auth/login', undefined, { phone, password: 'first-pass' }),
+    /WRONG_PASSWORD/,
+  );
+  await call('POST', '/auth/login', undefined, { phone, password: 'second-pass' });
+  // Google/Facebook stay off until the admin adds their IDs
+  await assert.rejects(
+    call('POST', '/auth/social', undefined, { provider: 'google', token: 'x' }),
+    /SOCIAL_OFF/,
+  );
+  console.log('✓ password login, email login, forgot password, OTP only at sign-up');
+}
+
 async function main() {
+  await passwordLoginChecks();
   const admin = await login('01700000000', 'Super Admin');
 
   // Customer A invites customer B with a referral code
@@ -650,7 +714,7 @@ async function fleetSmoke(
     /already registered/,
   );
 
-  // The owner logs in with OTP and is already approved
+  // The owner's first login (one OTP + password) shows the account already approved
   const owner = await login(ownerPhone, '');
   let profile = await call('GET', '/partner/profile', owner.accessToken);
   assert.equal(profile.me.status, 'ACTIVE');

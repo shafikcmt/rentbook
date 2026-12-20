@@ -1,22 +1,50 @@
 import { Body, Controller, Get, HttpCode, Patch, Post, UseGuards } from '@nestjs/common';
 import { type AuthUser, AuthGuard, CurrentUser } from '../common/auth.guard';
-import { RefreshDto, RequestOtpDto, UpdateMeDto, VerifyOtpDto } from './auth.dto';
+import {
+  LoginDto,
+  PhoneDto,
+  RefreshDto,
+  RequestOtpDto,
+  SocialDto,
+  UpdateMeDto,
+  VerifyOtpDto,
+} from './auth.dto';
 import { AuthService } from './auth.service';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  /** Step 1: tells the app whether to ask for a password or send a one-time code */
+  @Post('start')
+  @HttpCode(200)
+  start(@Body() dto: PhoneDto) {
+    return this.auth.start(dto.phone);
+  }
+
+  @Post('login')
+  @HttpCode(200)
+  login(@Body() dto: LoginDto) {
+    return this.auth.login(dto.phone, dto.password, dto.socialToken);
+  }
+
+  /** "Continue with Google / Facebook" */
+  @Post('social')
+  @HttpCode(200)
+  social(@Body() dto: SocialDto) {
+    return this.auth.social(dto.provider, dto.token);
+  }
+
   @Post('otp/request')
   @HttpCode(200)
   requestOtp(@Body() dto: RequestOtpDto) {
-    return this.auth.requestOtp(dto.phone);
+    return this.auth.requestOtp(dto.phone, dto.purpose);
   }
 
   @Post('otp/verify')
   @HttpCode(200)
   verifyOtp(@Body() dto: VerifyOtpDto) {
-    return this.auth.verifyOtp(dto.phone, dto.code, dto.name, dto.ref);
+    return this.auth.verifyOtp(dto);
   }
 
   @Post('refresh')

@@ -123,11 +123,13 @@ model Role {
 
 model User {
   id              String           @id @default(cuid())
-  phone           String           @unique // +8801XXXXXXXXX, primary login (OTP)
-  email           String?          @unique
+  phone           String           @unique // +8801XXXXXXXXX, verified once by OTP at sign-up
+  email           String?          @unique // lower-case; can log in with email + password
   name            String
   avatarUrl       String?
-  passwordHash    String? // optional, for admin/partner web login
+  passwordHash    String? // scrypt; set after the one sign-up OTP, then used for every login
+  googleId        String?          @unique // "Continue with Google" (linked to this phone)
+  facebookId      String?          @unique // "Continue with Facebook" (linked to this phone)
   locale          String           @default("bn")
   status          UserStatus       @default(PENDING_VERIFICATION)
   nidNumber       String? // national ID, required for owners/drivers

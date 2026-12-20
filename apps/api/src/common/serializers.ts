@@ -240,6 +240,7 @@ export function toMe(
   return {
     id: u.id,
     phone: u.phone,
+    email: u.email,
     name: u.name,
     locale: u.locale,
     status: u.status,

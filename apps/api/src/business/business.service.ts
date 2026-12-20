@@ -113,7 +113,7 @@ export class BusinessService {
     return (await this.get(userId))!;
   }
 
-  /** Owner adds a team member by phone. New numbers get an account they log in to with OTP. */
+  /** Owner adds a team member by phone. New numbers get an account; their first login sends one OTP to set a password. */
   async addMember(userId: string, phoneInput: string, name: string): Promise<BusinessDto> {
     const b = await this.mineAsOwner(userId);
     const phone = normalizeBdPhone(phoneInput);

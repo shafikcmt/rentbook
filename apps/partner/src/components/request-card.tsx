@@ -80,6 +80,9 @@ export function RequestCard({
             <span>{trip.dropAddress}</span>
           </div>
           <div className="flex flex-wrap gap-1.5 pt-1">
+            {trip.requestedYou ? (
+              <Badge variant="warning">⭐ {t('nearby.requestedYou')}</Badge>
+            ) : null}
             {trip.awayKm != null ? (
               <Badge>{t('nearby.away', { km: number(trip.awayKm, locale) })}</Badge>
             ) : null}

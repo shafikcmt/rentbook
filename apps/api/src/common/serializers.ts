@@ -111,6 +111,7 @@ export function toTrip(
     unreadMessages?: number;
     typicalFare?: number | null;
     awayKm?: number | null;
+    requestedYou?: boolean;
   } = {},
 ): TripDto {
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -168,6 +169,7 @@ export function toTrip(
     unreadMessages: extra.unreadMessages,
     typicalFare: extra.typicalFare,
     awayKm: extra.awayKm,
+    requestedYou: extra.requestedYou,
     businessName: t.business?.name ?? null,
     shared: !!t.shareToken,
   };

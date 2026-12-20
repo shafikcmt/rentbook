@@ -119,3 +119,16 @@ test('fraud checks: far start and impossible speed', () => {
   assert.equal(isTooFast(10, started, now), false); // 60 km/h
   assert.equal(isTooFast(2, started, now), false); // short trips never flag
 });
+
+test('a picked driver has a fixed request alone for a short time', async () => {
+  const { isHeldForPreferred, PREFERRED_DRIVER_SECONDS } = await import('../src/index.ts');
+  const createdAt = new Date('2026-01-01T10:00:00Z');
+  const trip = { preferredDriverId: 'me', pricingMode: 'FIXED', createdAt };
+  const soon = new Date(createdAt.getTime() + 10_000);
+  const later = new Date(createdAt.getTime() + PREFERRED_DRIVER_SECONDS * 1000 + 1);
+  assert.equal(isHeldForPreferred(trip, 'other', soon), true);
+  assert.equal(isHeldForPreferred(trip, 'me', soon), false);
+  assert.equal(isHeldForPreferred(trip, 'other', later), false);
+  assert.equal(isHeldForPreferred({ ...trip, pricingMode: 'BIDDING' }, 'other', soon), false);
+  assert.equal(isHeldForPreferred({ ...trip, preferredDriverId: null }, 'other', soon), false);
+});

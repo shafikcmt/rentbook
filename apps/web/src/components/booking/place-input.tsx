@@ -1,11 +1,17 @@
 'use client';
 
-import { nearestDistrict, type PlaceDto } from '@rentbook/types';
+import {
+  completionFor,
+  describePoint,
+  popularPlaces,
+  suggestPlaces,
+  type PlaceDto,
+} from '@rentbook/types';
 import { cn } from '@rentbook/ui';
 import { api } from '@rentbook/ui/client';
-import { Crosshair, Loader2, MapPin } from 'lucide-react';
+import { Clock, Crosshair, Loader2, MapPin, Mic, Sparkles, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 export interface PickedPlace {
   address: string;
@@ -13,9 +19,60 @@ export interface PickedPlace {
   lng: number;
 }
 
+const noSubscribe = () => () => undefined;
+const RECENT_KEY = 'rb.recentPlaces';
+
+function readRecent(): PickedPlace[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as PickedPlace[];
+    return Array.isArray(list) ? list.slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Remember the last few addresses so the next booking is one tap. */
+function saveRecent(place: PickedPlace) {
+  try {
+    const list = readRecent().filter((p) => p.address !== place.address);
+    localStorage.setItem(RECENT_KEY, JSON.stringify([place, ...list].slice(0, 5)));
+  } catch {
+    // private mode: nothing to remember
+  }
+}
+
+// The Web Speech API is not in TypeScript's DOM types yet; only the bits we use.
+interface SpeechResultEvent {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+interface Recognizer {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((e: SpeechResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  abort: () => void;
+}
+type RecognizerCtor = new () => Recognizer;
+
+function speechCtor(): RecognizerCtor | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    SpeechRecognition?: RecognizerCtor;
+    webkitSpeechRecognition?: RecognizerCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
 /**
- * Address box with suggestions. The text stays editable after picking a suggestion,
- * so people can add house/road details while we keep the picked coordinates.
+ * Address box made for people who type slowly or misspell:
+ * - suggestions from the first letter, instantly and offline ("ঢ" → ঢাকা), typos forgiven;
+ * - the rest of the top match shown greyed in the box (Tab or → fills it);
+ * - recent addresses and "my location" on focus, voice input with the mic;
+ * - street-level results from the server (Barikoi) merged in after 3 letters.
+ * The text stays editable after picking, so people can add house/road details.
  */
 export function PlaceInput({
   label,
@@ -24,6 +81,7 @@ export function PlaceInput({
   value,
   onChange,
   allowMyLocation,
+  autoLocate,
   invalid,
 }: {
   label: string;
@@ -32,68 +90,170 @@ export function PlaceInput({
   value: PickedPlace | null;
   onChange: (place: PickedPlace | null) => void;
   allowMyLocation?: boolean;
+  /** Fill in the current location on load when the browser already allows it */
+  autoLocate?: boolean;
   invalid?: boolean;
 }) {
   const t = useTranslations('booking');
-  const locale = useLocale();
+  const ts = useTranslations('placeSearch');
+  const locale = useLocale() === 'en' ? 'en' : 'bn';
   const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(value?.address ?? '');
-  const [results, setResults] = useState<PlaceDto[]>([]);
+  // Server results, remembered with the text they answer so old answers are ignored.
+  const [remoteFor, setRemoteFor] = useState<{ q: string; list: PlaceDto[] }>({
+    q: '',
+    list: [],
+  });
+  const [recent, setRecent] = useState<PickedPlace[]>([]);
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState(false);
-  const typed = useRef(false);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState(false);
+  const canSpeak = useSyncExternalStore(
+    noSubscribe,
+    () => !!speechCtor(),
+    () => false,
+  );
+  const recognizer = useRef<Recognizer | null>(null);
+  const [editing, setEditing] = useState(false);
+
+  const q = text.trim();
+  // Offline suggestions: instant, from the first letter, even on a slow network.
+  const local = editing && q ? suggestPlaces(q, locale, 8) : [];
 
   useEffect(() => {
-    if (!typed.current) return;
-    const q = text.trim();
-    if (q.length < 2) return;
+    if (!editing || [...q].length < 3) return;
     const id = window.setTimeout(async () => {
       setBusy(true);
       try {
-        setResults(
-          await api<PlaceDto[]>(`/places/search?q=${encodeURIComponent(q)}`, { auth: false }),
+        const list = await api<PlaceDto[]>(
+          `/places/search?q=${encodeURIComponent(q)}&lang=${locale}`,
+          { auth: false },
         );
-        setOpen(true);
+        setRemoteFor({ q, list });
       } catch {
-        setResults([]);
+        setRemoteFor({ q, list: [] });
       } finally {
         setBusy(false);
       }
     }, 300);
     return () => window.clearTimeout(id);
-  }, [text]);
+  }, [q, locale, editing]);
+  const remote = remoteFor.q === q ? remoteFor.list : [];
 
-  const pick = (p: PlaceDto) => {
-    typed.current = false;
-    const address = p.label;
-    setText(address);
+  // Server results already include our own matches; use them once they arrive.
+  const results: PlaceDto[] = (remote.length ? remote : local).slice(0, 8);
+  const sure = results.filter((r) => !r.fuzzy);
+  const guesses = results.filter((r) => r.fuzzy);
+  const ordered = [...sure, ...guesses];
+  const top = ordered[0];
+  const ghost = editing && top && !top.fuzzy ? completionFor(text, top.label) : '';
+
+  const popular = popularPlaces(locale);
+
+  const pick = (p: { label: string; lat: number; lng: number }) => {
+    setEditing(false);
+    const place = { address: p.label, lat: p.lat, lng: p.lng };
+    setText(place.address);
     setOpen(false);
-    onChange({ address, lat: p.lat, lng: p.lng });
+    saveRecent(place);
+    setRecent(readRecent());
+    onChange(place);
   };
 
-  const useMyLocation = () => {
-    if (!navigator.geolocation) return setGeoError(true);
+  const fillGhost = () => {
+    if (!ghost || !top) return false;
+    pick(top);
+    return true;
+  };
+
+  const locate = (silent: boolean) => {
+    if (!navigator.geolocation) {
+      if (!silent) setGeoError(true);
+      return;
+    }
     setLocating(true);
     setGeoError(false);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
         const point = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        const d = nearestDistrict(point);
-        const address = `${t('myLocation')}, ${locale === 'en' ? d.name : d.nameBn}`;
-        typed.current = false;
+        let address = describePoint(point, locale).label;
+        try {
+          const rev = await api<PlaceDto>(
+            `/places/reverse?lat=${point.lat}&lng=${point.lng}&lang=${locale}`,
+            { auth: false },
+          );
+          if (rev.label) address = rev.label;
+        } catch {
+          // offline name is good enough
+        }
+        setEditing(false);
         setText(address);
+        setOpen(false);
         setLocating(false);
         onChange({ address, ...point });
       },
       () => {
         setLocating(false);
-        setGeoError(true);
+        if (!silent) setGeoError(true);
       },
-      { enableHighAccuracy: true, timeout: 10_000 },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
     );
   };
+
+  // Pickup fills itself when the browser already has location permission.
+  useEffect(() => {
+    if (!autoLocate || value || !navigator.permissions) return;
+    navigator.permissions
+      .query({ name: 'geolocation' as PermissionName })
+      .then((status) => {
+        if (status.state === 'granted') locate(true);
+      })
+      .catch(() => undefined);
+    // Only on first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const listen = () => {
+    const Ctor = speechCtor();
+    if (!Ctor) return;
+    if (listening) {
+      recognizer.current?.abort();
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = locale === 'en' ? 'en-US' : 'bn-BD';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      const said = e.results[0]?.[0]?.transcript?.trim();
+      if (!said) return;
+      setEditing(true);
+      setText(said);
+      setActive(0);
+      setOpen(true);
+      if (value) onChange(null);
+      input.current?.focus();
+    };
+    rec.onerror = () => setVoiceError(true);
+    rec.onend = () => setListening(false);
+    recognizer.current = rec;
+    setVoiceError(false);
+    setListening(true);
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      setVoiceError(true);
+    }
+  };
+
+  const showEmptyMenu = open && !q;
+  const showResults = open && !!q && editing;
 
   return (
     <div className="relative">
@@ -106,62 +266,203 @@ export function PlaceInput({
         {icon}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
-          <input
-            value={text}
-            onChange={(e) => {
-              typed.current = true;
-              setText(e.target.value);
-              if (!e.target.value.trim()) onChange(null);
-              else if (value) onChange({ ...value, address: e.target.value });
-            }}
-            onFocus={() => results.length && setOpen(true)}
-            onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-            placeholder={placeholder}
-            className="field-input"
-            autoComplete="off"
-            role="combobox"
-            aria-expanded={open}
-            aria-controls={listId}
-          />
+          <span className="relative">
+            {ghost ? (
+              <span
+                aria-hidden
+                className="field-input pointer-events-none absolute inset-0 overflow-hidden whitespace-pre"
+              >
+                {/* Whole word in grey under the typed text: splitting a Bangla letter from
+                    its vowel sign would break the shaping ("ঢ" + "াকা"). */}
+                <span className="text-muted-foreground/50">{text + ghost}</span>
+              </span>
+            ) : null}
+            <input
+              ref={input}
+              value={text}
+              onChange={(e) => {
+                setEditing(true);
+                setText(e.target.value);
+                setActive(0);
+                setOpen(true);
+                setVoiceError(false);
+                if (!e.target.value.trim()) onChange(null);
+                else if (value) onChange({ ...value, address: e.target.value });
+              }}
+              onKeyDown={(e) => {
+                const atEnd = e.currentTarget.selectionStart === text.length;
+                if ((e.key === 'Tab' || (e.key === 'ArrowRight' && atEnd)) && ghost) {
+                  if (fillGhost()) e.preventDefault();
+                } else if (e.key === 'ArrowDown' && ordered.length) {
+                  e.preventDefault();
+                  setActive((i) => Math.min(i + 1, ordered.length - 1));
+                } else if (e.key === 'ArrowUp' && ordered.length) {
+                  e.preventDefault();
+                  setActive((i) => Math.max(i - 1, 0));
+                } else if (e.key === 'Enter' && showResults && ordered[active]) {
+                  e.preventDefault();
+                  pick(ordered[active]!);
+                } else if (e.key === 'Escape') setOpen(false);
+              }}
+              onFocus={() => {
+                setRecent(readRecent());
+                setOpen(true);
+              }}
+              onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+              placeholder={placeholder}
+              className="field-input relative"
+              autoComplete="off"
+              lang={locale}
+              role="combobox"
+              aria-expanded={open}
+              aria-controls={listId}
+              aria-autocomplete="both"
+            />
+          </span>
         </span>
-        {busy ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : null}
+        {busy || locating ? (
+          <Loader2 className="size-4 animate-spin text-muted-foreground" />
+        ) : text ? (
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(true);
+              setText('');
+              onChange(null);
+              setOpen(true);
+              input.current?.focus();
+            }}
+            className="-mr-2 grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-card"
+            aria-label={ts('clear')}
+          >
+            <X className="size-4" />
+          </button>
+        ) : null}
+        {canSpeak ? (
+          <button
+            type="button"
+            onClick={listen}
+            className={cn(
+              '-mr-2 grid size-11 shrink-0 place-items-center rounded-full transition',
+              listening
+                ? 'animate-pulse bg-primary text-primary-foreground'
+                : 'text-primary hover:bg-card',
+            )}
+            aria-label={ts('speak')}
+            title={ts('speak')}
+          >
+            <Mic className="size-5" />
+          </button>
+        ) : null}
       </label>
 
-      {allowMyLocation && !value ? (
+      {listening ? <p className="px-1 pt-1 text-xs text-primary">{ts('listening')}</p> : null}
+      {voiceError ? (
+        <p className="px-1 pt-1 text-xs text-destructive">{ts('voiceFailed')}</p>
+      ) : null}
+      {locating ? <p className="px-1 pt-1 text-xs text-muted-foreground">{ts('finding')}</p> : null}
+
+      {allowMyLocation && !value && !locating ? (
         <button
           type="button"
-          onClick={useMyLocation}
+          onClick={() => locate(false)}
           className="mt-1.5 inline-flex min-h-9 items-center gap-1.5 px-1 text-sm font-medium text-primary"
         >
-          {locating ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Crosshair className="size-4" />
-          )}
+          <Crosshair className="size-4" />
           {t('useMyLocation')}
         </button>
       ) : null}
       {geoError ? <p className="px-1 text-xs text-destructive">{t('locationDenied')}</p> : null}
 
-      {open && results.length ? (
+      {showEmptyMenu ? (
+        <div
+          id={listId}
+          className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-y-auto rounded-2xl border border-border bg-card p-1 shadow-xl"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {allowMyLocation ? (
+            <button
+              type="button"
+              onClick={() => locate(false)}
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-primary hover:bg-muted"
+            >
+              <Crosshair className="size-4 shrink-0" />
+              {t('useMyLocation')}
+            </button>
+          ) : null}
+          {recent.length ? (
+            <>
+              <div className="px-3 pt-2 pb-1 text-[11px] font-semibold text-muted-foreground uppercase">
+                {ts('recent')}
+              </div>
+              {recent.map((p) => (
+                <button
+                  key={p.address}
+                  type="button"
+                  onClick={() => pick({ label: p.address, lat: p.lat, lng: p.lng })}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-muted"
+                >
+                  <Clock className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{p.address}</span>
+                </button>
+              ))}
+            </>
+          ) : null}
+          <div className="px-3 pt-2 pb-1 text-[11px] font-semibold text-muted-foreground uppercase">
+            {ts('popular')}
+          </div>
+          <div className="flex flex-wrap gap-1.5 px-2 pb-2">
+            {popular.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => pick(p)}
+                className="min-h-10 rounded-full border border-border px-3 text-sm hover:bg-muted"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          {!canSpeak ? (
+            <p className="px-3 pb-2 text-xs text-muted-foreground">{ts('voiceHint')}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {showResults ? (
         <ul
           id={listId}
           role="listbox"
-          className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-2xl border border-border bg-card p-1 shadow-xl"
+          className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-y-auto rounded-2xl border border-border bg-card p-1 shadow-xl"
         >
-          {results.map((p) => (
+          {ordered.length === 0 && !busy ? (
+            <li className="px-3 py-3 text-sm text-muted-foreground">{ts('noMatch')}</li>
+          ) : null}
+          {ordered.map((p, i) => (
             <li key={p.id}>
+              {p.fuzzy && i === sure.length ? (
+                <div className="flex items-center gap-1.5 px-3 pt-2 pb-1 text-xs font-semibold text-amber-700">
+                  <Sparkles className="size-3.5" />
+                  {ts('didYouMean')}
+                </div>
+              ) : null}
               <button
                 type="button"
                 role="option"
-                aria-selected={false}
+                aria-selected={i === active}
                 onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActive(i)}
                 onClick={() => pick(p)}
-                className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-muted"
+                className={cn(
+                  'flex min-h-12 w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left',
+                  i === active && 'bg-muted',
+                )}
               >
                 <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{p.label}</span>
+                  <span className="block truncate text-sm font-medium">
+                    <Highlight text={p.label} query={q} />
+                  </span>
                   {p.secondary ? (
                     <span className="block truncate text-xs text-muted-foreground">
                       {p.secondary}
@@ -171,8 +472,30 @@ export function PlaceInput({
               </button>
             </li>
           ))}
+          {ghost ? (
+            <li className="hidden px-3 pt-1 pb-2 text-[11px] text-muted-foreground sm:block">
+              {ts('tabToFill')}
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>
   );
+}
+
+/** Bold the part of a suggestion the person already typed. */
+function Highlight({ text, query }: { text: string; query: string }) {
+  if (query && text.toLowerCase().startsWith(query.toLowerCase())) {
+    // Keep vowel signs and hasanta with their letter so Bangla stays joined.
+    let cut = query.length;
+    while (cut < text.length && /[\p{M}\u09CD\u200C\u200D]/u.test(text[cut]!)) cut++;
+    if (text[cut - 1] === '\u09CD' && cut < text.length) cut++;
+    return (
+      <>
+        <span className="font-bold text-primary">{text.slice(0, cut)}</span>
+        {text.slice(cut)}
+      </>
+    );
+  }
+  return <>{text}</>;
 }

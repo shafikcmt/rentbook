@@ -21,13 +21,14 @@ import {
 import {
   VehicleType,
   type NearbyDto,
+  type NearbyVehicleDto,
   type QuoteDto,
   type TripDto,
   type TripType,
 } from '@rentbook/types';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { PlaceField, type PickedPlace } from '@/place-field';
 
 /** A few easy pickup times instead of a date picker. */
@@ -64,7 +65,11 @@ export default function BookScreen() {
   const business = me?.business?.canInvoice ? me.business : null;
   const nearby = useApi<NearbyDto>(
     pickup ? `/nearby?vehicleType=${vehicle}&lat=${pickup.lat}&lng=${pickup.lng}` : null,
+    { interval: 30_000 },
   );
+  // A vehicle the customer tapped: its driver gets the request (and address) first.
+  const [picked, setPicked] = useState<NearbyVehicleDto | null>(null);
+  const chosen = picked && picked.type === vehicle ? picked : null;
   const [quoted, setQuoted] = useState<{ key: string; quote: QuoteDto } | null>(null);
   const slots = useMemo(() => laterSlots(), []);
   const quoteAction = useAction();
@@ -114,6 +119,7 @@ export default function BookScreen() {
           waitHours: tripType === 'ROUND_TRIP' ? waitHours : undefined,
           note: note.trim() || undefined,
           paymentMethod: payMethod,
+          preferredVehicleId: chosen?.id,
           source: 'app',
         },
       }),
@@ -143,6 +149,7 @@ export default function BookScreen() {
           value={pickup}
           onChange={setPickup}
           allowMyLocation
+          autoLocate
         />
         <PlaceField
           label={m.booking.drop}
@@ -279,6 +286,66 @@ export default function BookScreen() {
               : m.nearby.none}
           </Text>
           <Muted style={{ fontSize: 12 }}>✅ {m.nearby.noSurge}</Muted>
+          {nearby.data.vehicles?.length ? (
+            <>
+              <Muted style={{ fontSize: 12 }}>{m.nearby.tapToCall}</Muted>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 4 }}>
+                  {nearby.data.vehicles.map((v) => {
+                    const on = v.id === chosen?.id;
+                    const title = [
+                      [v.brand, v.model].filter(Boolean).join(' ') || m.vehicles[v.type],
+                      v.color,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return (
+                      <Pressable
+                        key={v.id}
+                        onPress={() => setPicked(on ? null : v)}
+                        accessibilityState={{ selected: on }}
+                        style={{
+                          width: 150,
+                          gap: 4,
+                          padding: 10,
+                          borderRadius: radius.md,
+                          borderWidth: 1.5,
+                          borderColor: on ? colors.primary : colors.border,
+                          backgroundColor: on ? colors.primarySoft : colors.card,
+                        }}
+                      >
+                        <Text style={{ fontSize: 22 }}>{vehicleEmoji[v.type]}</Text>
+                        <Text numberOfLines={1} style={{ fontWeight: '700', color: colors.text }}>
+                          {title}
+                        </Text>
+                        <Muted style={{ fontSize: 12 }}>
+                          {v.driverName ? `${v.driverName} · ` : ''}
+                          {v.rating ? `⭐ ${num(v.rating)}` : m.nearby.newDriver} ·{' '}
+                          {f(m.nearby.minutes, { minutes: num(v.etaMinutes) })}
+                        </Muted>
+                        <View
+                          style={{
+                            minHeight: 36,
+                            borderRadius: radius.sm,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: on ? colors.primary : colors.primarySoft,
+                          }}
+                        >
+                          <Text
+                            style={{ fontWeight: '700', color: on ? '#fff' : colors.primaryDark }}
+                          >
+                            {on ? `✓ ${m.nearby.picked}` : m.nearby.call}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+              {chosen ? <Muted style={{ fontSize: 12 }}>{m.nearby.pickedBody}</Muted> : null}
+            </>
+          ) : null}
         </View>
       ) : null}
 

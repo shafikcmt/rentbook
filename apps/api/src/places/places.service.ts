@@ -1,16 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
-  DISTRICTS,
+  describePoint,
   estimateRoadKm,
   nearestDistrict,
+  suggestPlaces,
   type LatLng,
   type PlaceDto,
 } from '@rentbook/types';
 
 /**
  * Address search and road distance.
- * - Search: Barikoi autocomplete (BARIKOI_API_KEY, Bangladesh-specific) or offline district search.
+ * - Search: offline smart search (packages/types place-search) + Barikoi autocomplete (BARIKOI_API_KEY).
  * - Distance: Google Distance Matrix (GOOGLE_MAPS_API_KEY) or straight-line × road factor.
  */
 @Injectable()
@@ -19,74 +20,106 @@ export class PlacesService {
 
   constructor(private readonly config: ConfigService) {}
 
-  async search(query: string): Promise<PlaceDto[]> {
+  /**
+   * Suggestions for the address box. Our own list (districts + busy areas, Bangla/English,
+   * typos forgiven) answers from the first letter; Barikoi adds street-level results from
+   * 3 letters when BARIKOI_API_KEY is set.
+   */
+  async search(query: string, locale: 'bn' | 'en' = 'bn'): Promise<PlaceDto[]> {
     const q = query.trim().slice(0, 80);
-    if (q.length < 2) return [];
-    const barikoi = this.config.get<string>('BARIKOI_API_KEY');
-    if (barikoi) {
-      try {
-        const url = new URL('https://barikoi.xyz/v2/api/search/autocomplete/place');
-        url.searchParams.set('api_key', barikoi);
-        url.searchParams.set('q', q);
-        url.searchParams.set('bangla', 'true');
-        const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            places?: Array<{
-              id: number;
-              address: string;
-              area?: string;
-              city?: string;
-              latitude: string;
-              longitude: string;
-            }>;
-          };
-          const places = (data.places ?? []).slice(0, 8).map((p) => ({
-            id: `bk:${p.id}`,
-            label: p.address,
-            secondary: [p.area, p.city].filter(Boolean).join(', '),
-            lat: Number(p.latitude),
-            lng: Number(p.longitude),
-          }));
-          if (places.length) return places;
-        }
-      } catch (error) {
-        this.logger.warn(`Barikoi search failed: ${(error as Error).message}`);
-      }
-    }
-    return this.offlineSearch(q);
+    if (!q) return [];
+    const local = suggestPlaces(q, locale, 8);
+    const remote = [...q].length >= 3 ? await this.barikoiSearch(q) : [];
+    if (!remote.length) return local;
+    // Clear local matches first (areas/districts), then Barikoi's streets, then typo guesses.
+    const strong = local.filter((p) => !p.fuzzy).slice(0, 3);
+    const seen = new Set<string>();
+    return [...strong, ...remote, ...local]
+      .filter((p) => {
+        const key = p.label.trim().toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 8);
   }
 
-  /**
-   * Offline fallback: match a district name anywhere in the text. The typed address is kept
-   * as the label and the district gives the coordinates.
-   */
-  private offlineSearch(q: string): PlaceDto[] {
-    const lower = q.toLowerCase();
-    const words = lower.split(/[\s,]+/).filter((w) => w.length >= 2);
-    const matches = DISTRICTS.filter(
-      (d) =>
-        lower.includes(d.name.toLowerCase()) ||
-        lower.includes(d.nameBn) ||
-        words.some((w) => d.name.toLowerCase().startsWith(w) || d.nameBn.startsWith(w)),
-    );
-    const list = (matches.length ? matches : DISTRICTS).slice(0, 8);
-    return list.map((d) => {
-      const typedHasDistrict = lower.includes(d.name.toLowerCase()) || lower.includes(d.nameBn);
-      const isJustDistrict = words.length <= 1 && matches.length > 0;
-      return {
-        id: `d:${d.slug}:${q}`,
-        label:
-          isJustDistrict || typedHasDistrict
-            ? isJustDistrict
-              ? `${d.nameBn} (${d.name})`
-              : q
-            : `${q}, ${d.nameBn}`,
-        secondary: `${d.nameBn} জেলা · ${d.name}`,
-        lat: d.lat,
-        lng: d.lng,
+  private async barikoiSearch(q: string): Promise<PlaceDto[]> {
+    const key = this.config.get<string>('BARIKOI_API_KEY');
+    if (!key) return [];
+    try {
+      const url = new URL('https://barikoi.xyz/v2/api/search/autocomplete/place');
+      url.searchParams.set('api_key', key);
+      url.searchParams.set('q', q);
+      url.searchParams.set('bangla', 'true');
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        places?: Array<{
+          id: number;
+          address: string;
+          address_bn?: string;
+          area?: string;
+          city?: string;
+          latitude: string;
+          longitude: string;
+        }>;
       };
-    });
+      return (data.places ?? []).slice(0, 6).map((p) => ({
+        id: `bk:${p.id}`,
+        label: p.address,
+        secondary: [p.area, p.city].filter(Boolean).join(', '),
+        lat: Number(p.latitude),
+        lng: Number(p.longitude),
+      }));
+    } catch (error) {
+      this.logger.warn(`Barikoi search failed: ${(error as Error).message}`);
+      return [];
+    }
+  }
+
+  /** Readable address for a GPS point: Barikoi reverse geocode, or the nearest known area. */
+  async reverse(point: LatLng, locale: 'bn' | 'en' = 'bn'): Promise<PlaceDto> {
+    const key = this.config.get<string>('BARIKOI_API_KEY');
+    if (key) {
+      try {
+        const url = new URL('https://barikoi.xyz/v2/api/search/reverse/geocode');
+        url.searchParams.set('api_key', key);
+        url.searchParams.set('latitude', String(point.lat));
+        url.searchParams.set('longitude', String(point.lng));
+        for (const flag of ['district', 'area', 'address', 'bangla'])
+          url.searchParams.set(flag, 'true');
+        const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            place?: {
+              address?: string;
+              address_bn?: string;
+              area?: string;
+              area_bn?: string;
+              city?: string;
+              city_bn?: string;
+            };
+          };
+          const p = data.place;
+          const address = locale === 'bn' ? p?.address_bn || p?.address : p?.address;
+          if (address) {
+            const area = locale === 'bn' ? p?.area_bn || p?.area : p?.area;
+            const city = locale === 'bn' ? p?.city_bn || p?.city : p?.city;
+            return {
+              id: `rev:${point.lat},${point.lng}`,
+              label: address,
+              secondary: [area, city].filter(Boolean).join(', '),
+              ...point,
+            };
+          }
+        }
+      } catch (error) {
+        this.logger.warn(`Barikoi reverse failed: ${(error as Error).message}`);
+      }
+    }
+    const d = describePoint(point, locale);
+    return { id: `rev:${point.lat},${point.lng}`, label: d.label, ...point };
   }
 
   /** Road distance in km between two points. */

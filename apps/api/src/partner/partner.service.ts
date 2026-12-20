@@ -17,6 +17,7 @@ import {
   calculateWaitingCharge,
   canDriverMoveTo,
   formatTaka,
+  isHeldForPreferred,
   isWalletOverLimit,
   localBdPhone,
   type PartnerProfileDto,
@@ -307,11 +308,18 @@ export class PartnerService {
     });
     const order = ids ? new Map(ids.map((id, i) => [id, i])) : null;
     if (order) trips.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-    return trips.map((t) =>
+    // Requests where the customer picked me come first; ones held for another driver stay hidden.
+    const visible = trips
+      .filter((t) => !isHeldForPreferred(t, user.id))
+      .sort(
+        (a, b) => Number(b.preferredDriverId === user.id) - Number(a.preferredDriverId === user.id),
+      );
+    return visible.map((t) =>
       toTrip(t, {
         hidePhones: true,
         myBid: t.bids[0] ? toBid(t.bids[0]) : null,
         awayKm: away.get(t.id) ?? null,
+        requestedYou: t.preferredDriverId === user.id,
       }),
     );
   }
@@ -330,6 +338,8 @@ export class PartnerService {
     const trip = await this.prisma.trip.findUnique({ where: { id: tripId } });
     if (!trip || trip.vehicleType !== vehicle.type) throw new NotFoundException('Trip not found');
     if (trip.pricingMode !== 'FIXED') throw new BadRequestException('This trip takes bids');
+    if (isHeldForPreferred(trip, user.id))
+      throw new BadRequestException('Another driver already took this trip');
     if (!trip.scheduledAt) await this.assertFree(user.id);
 
     const claimed = await this.prisma.trip.updateMany({

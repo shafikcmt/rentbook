@@ -88,6 +88,8 @@ export interface PlaceDto {
   secondary?: string;
   lat: number;
   lng: number;
+  /** Found by forgiving a spelling mistake: shown as "did you mean …?" */
+  fuzzy?: boolean;
 }
 
 export interface QuoteDto {
@@ -237,6 +239,8 @@ export interface TripDto {
   businessName?: string | null;
   /** Live share link is on */
   shared?: boolean;
+  /** Partner request feed: the customer picked my vehicle on the map */
+  requestedYou?: boolean;
   /** Partner request feed: how far the pickup is from me (km) */
   awayKm?: number | null;
 }
@@ -332,6 +336,25 @@ export interface NearbyDto {
   count: number;
   nearestKm: number | null;
   etaMinutes: number | null;
+  /** Up to 10 free vehicles, nearest first (position rounded to ~100 m) */
+  vehicles?: NearbyVehicleDto[];
+}
+
+/** A free vehicle the customer can tap to call on the booking form. */
+export interface NearbyVehicleDto {
+  id: string;
+  type: VehicleType;
+  brand: string | null;
+  model: string | null;
+  color: string | null;
+  /** Driver's first name */
+  driverName: string | null;
+  rating: number | null;
+  trips: number;
+  lat: number;
+  lng: number;
+  distanceKm: number;
+  etaMinutes: number;
 }
 
 export interface RouteInsightDto {

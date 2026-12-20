@@ -291,6 +291,8 @@ model Trip {
   fromArea      String? // nearest district of pickup (for route fares and reports)
   toArea        String?
   source        String? // ad / landing page attribution, e.g. "fb:truck-dhaka"
+  // Customer tapped a vehicle on the booking map: that driver gets the request alone first.
+  preferredDriverId String?
 
   estimatedFare Int? // poisha, from the admin fare
   minBid        Int? // poisha, bidding range shown to bidders (inside Fare.minFare..maxFare)

@@ -7,8 +7,13 @@
 
 FROM node:22-alpine AS build
 WORKDIR /repo
-RUN corepack enable
-ENV TURBO_TELEMETRY_DISABLED=1 NEXT_TELEMETRY_DISABLED=1
+ENV TURBO_TELEMETRY_DISABLED=1 NEXT_TELEMETRY_DISABLED=1 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+# Download pnpm in its own cached layer (retried), so a slow npm registry on one deploy
+# doesn't fail the build: later builds reuse this layer and never fetch pnpm again.
+COPY package.json ./
+RUN corepack enable \
+  && for i in 1 2 3 4 5; do corepack install && break; echo "pnpm download failed, retry $i"; sleep $((i * 10)); done \
+  && pnpm --version
 # Public URLs are baked into the Next.js bundles at build time.
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_SOCKET_URL
@@ -26,7 +31,7 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_MAP_ATTRIBUTION=$NEXT_PUBLIC_MAP_ATTRIBUTION
 COPY . .
 RUN --mount=type=cache,id=rentbook-pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile
+    for i in 1 2 3; do pnpm install --frozen-lockfile && exit 0; echo "install failed, retry $i"; sleep $((i * 15)); done; exit 1
 RUN pnpm turbo run build \
       --filter=@rentbook/api --filter=@rentbook/web --filter=@rentbook/admin --filter=@rentbook/partner \
   && for app in web admin partner; do mkdir -p apps/$app/public; done

@@ -54,7 +54,7 @@ export const en = {
     TRUCK: 'Truck',
   },
   auth: {
-    title: 'Log in with your mobile number',
+    title: 'Log in or sign up',
     subtitle: 'New here? We verify your number once by SMS, then you log in with a password.',
     phone: 'Mobile number',
     name: 'Your name',
@@ -88,6 +88,8 @@ export const en = {
     createAccount: 'Open account',
     savePassword: 'Save password and log in',
     phoneOrEmail: 'Mobile number or email',
+    phoneOrEmailPlaceholder: '01XXXXXXXXX or email',
+    invalidPhoneOrEmail: 'Enter a mobile number like 01712345678, or your email',
     email: 'Email',
     emailPlaceholder: 'you@example.com',
     or: 'or',

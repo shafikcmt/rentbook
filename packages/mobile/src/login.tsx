@@ -30,7 +30,6 @@ export function LoginScreen({ title, subtitle }: { title?: string; subtitle?: st
   const errorText = useErrorText();
   const action = useAction();
   const [phone, setPhone] = useState('');
-  const [byEmail, setByEmail] = useState(false);
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -40,7 +39,9 @@ export function LoginScreen({ title, subtitle }: { title?: string; subtitle?: st
   const [devCode, setDevCode] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const normalized = normalizeBdPhone(phone);
-  const id = byEmail ? phone.trim() : normalized;
+  // One field: a mobile number or an email, whichever the person signed up with.
+  const isEmail = phone.includes('@');
+  const id = isEmail ? (/^\S+@\S+\.\S+$/.test(phone.trim()) ? phone.trim() : null) : normalized;
 
   const sendCode = async (mode: CodeMode) => {
     if (!id) return;
@@ -168,37 +169,28 @@ export function LoginScreen({ title, subtitle }: { title?: string; subtitle?: st
 
       {step === 'phone' ? (
         <View style={{ gap: 14, marginTop: 8 }}>
-          <Field label={byEmail ? m.auth.email : m.auth.phone}>
+          <Field label={m.auth.phoneOrEmail}>
             <Input
-              key={byEmail ? 'email' : 'phone'}
               value={phone}
               onChangeText={setPhone}
-              keyboardType={byEmail ? 'email-address' : 'phone-pad'}
+              keyboardType="email-address"
               autoComplete="username"
               textContentType="username"
               autoCapitalize="none"
-              placeholder={byEmail ? m.auth.emailPlaceholder : '01XXXXXXXXX'}
-              maxLength={byEmail ? 100 : 14}
+              placeholder={m.auth.phoneOrEmailPlaceholder}
+              maxLength={100}
               autoFocus
             />
           </Field>
-          {!byEmail && phone.length >= 11 && !normalized ? (
-            <Muted>{m.auth.invalidPhone}</Muted>
+          {!isEmail && phone.length >= 11 && !normalized ? (
+            <Muted>{m.auth.invalidPhoneOrEmail}</Muted>
           ) : null}
           <Button
             size="lg"
             title={m.auth.continue}
-            disabled={byEmail ? !phone.includes('@') : !normalized}
+            disabled={!id}
             busy={action.busy}
             onPress={() => void start()}
-          />
-          <Button
-            variant="ghost"
-            title={`${byEmail ? m.auth.phone : m.auth.email} →`}
-            onPress={() => {
-              setByEmail((v) => !v);
-              setPhone('');
-            }}
           />
         </View>
       ) : step === 'password' ? (

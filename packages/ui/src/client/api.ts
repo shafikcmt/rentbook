@@ -55,7 +55,9 @@ async function refreshTokens(): Promise<boolean> {
         body: JSON.stringify({ refreshToken: auth.refreshToken }),
       });
       if (!res.ok) {
-        writeAuth(null);
+        // Only a refused refresh token ends the login. A 5xx/502 (e.g. during a deploy)
+        // must not log people out; they stay logged in and we try again later.
+        if (res.status === 400 || res.status === 401 || res.status === 403) writeAuth(null);
         return false;
       }
       const tokens = (await res.json()) as AuthTokens;

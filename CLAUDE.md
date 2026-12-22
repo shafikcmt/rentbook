@@ -2,6 +2,8 @@
 
 Guidance for Claude Code (and humans) working in this repository.
 
+**New here? Read [docs/HANDOVER.md](docs/HANDOVER.md) first**: current state, how the owner works (answer in simple Bangla), decisions already made, what is pending and known traps. Every PR so far is in [docs/history/WORK-LOG.md](docs/history/WORK-LOG.md) and the owner's requests are in [docs/history/CHAT-HISTORY.bn.md](docs/history/CHAT-HISTORY.bn.md). When you finish a task, update those files in the same PR. The repo is public: no secrets, real phone numbers or client details.
+
 ## What RentBook is
 
 RentBook is an on-demand transport booking platform for Bangladesh: **bike, car, microbus, pickup and truck**.
@@ -57,7 +59,7 @@ rentbook/
 │   ├── i18n/           bn/en messages shared by web and mobile
 │   ├── mobile/         Shared Expo code: API client, auth, i18n hook, UI kit, map, push, support
 │   └── ui/             Shared React components (shadcn/ui style) + Tailwind design tokens
-├── docs/ROADMAP.md     Phased MVP plan
+├── docs/               HANDOVER (start here), ROADMAP, DEPLOY, history/ (work log + chat)
 ├── docker-compose.yml  Postgres+PostGIS and Redis for local dev
 └── turbo.json          Turborepo pipeline
 ```

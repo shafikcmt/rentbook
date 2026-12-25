@@ -67,6 +67,20 @@ export class PartnerController {
     return this.partner.openRequests(user);
   }
 
+  /** Which vehicle, place and distance the request list is based on. */
+  @Get('requests/info')
+  @Roles(...PARTNER_ROLES)
+  requestInfo(@CurrentUser() user: AuthUser) {
+    return this.partner.requestInfo(user);
+  }
+
+  /** Trips I sent a bid on, newest first, with what became of each bid. */
+  @Get('bids')
+  @Roles(...PARTNER_ROLES)
+  bids(@CurrentUser() user: AuthUser) {
+    return this.partner.myBids(user.id);
+  }
+
   @Post('requests/:id/accept')
   @Roles(...PARTNER_ROLES)
   accept(@CurrentUser() user: AuthUser, @Param('id') id: string) {

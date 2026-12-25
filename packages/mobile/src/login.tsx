@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { api } from './api';
 import { useAuth } from './auth';
+import { Hotline } from './hotline';
 import { useAction } from './hooks';
 import { useErrorText, useI18n } from './i18n';
 import { colors } from './theme';
@@ -24,7 +25,15 @@ type CodeMode = 'new' | 'first' | 'reset';
  * Mobile number (or email) + password. One SMS code only at sign-up, for the first login of
  * an account an admin/owner added, or for "forgot password". Same account as the website.
  */
-export function LoginScreen({ title, subtitle }: { title?: string; subtitle?: string }) {
+export function LoginScreen({
+  title,
+  subtitle,
+  audience = 'customer',
+}: {
+  title?: string;
+  subtitle?: string;
+  audience?: 'customer' | 'partner';
+}) {
   const { m, f, locale, setLocale } = useI18n();
   const { signIn } = useAuth();
   const errorText = useErrorText();
@@ -254,6 +263,7 @@ export function LoginScreen({ title, subtitle }: { title?: string; subtitle?: st
         </View>
       )}
       {action.error ? <Banner tone="danger">{errorText(action.error)}</Banner> : null}
+      <Hotline audience={audience} />
     </Screen>
   );
 }

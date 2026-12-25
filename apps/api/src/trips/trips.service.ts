@@ -29,6 +29,7 @@ import { tripCode } from '../common/codes';
 import { bidInclude, toBid, toTrip, tripInclude } from '../common/serializers';
 import { FaresService } from '../fares/fares.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SmsService } from '../sms/sms.service';
 import { PushService } from '../push/push.service';
@@ -50,6 +51,7 @@ export class TripsService {
     private readonly ratings: RatingsService,
     private readonly chat: ChatService,
     private readonly fraud: FraudService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** Completed trip counts, shown next to bidders so customers can judge experience. */
@@ -168,6 +170,7 @@ export class TripsService {
     return this.prisma.$queryRaw<
       Array<{ userId: string; vehicleId: string; distanceM: number; rating: number | null }>
     >`
+      SELECT * FROM (
       SELECT DISTINCT ON (COALESCE(v."driverId", v."ownerId"))
         COALESCE(v."driverId", v."ownerId") AS "userId",
         v.id AS "vehicleId",
@@ -194,6 +197,8 @@ export class TripsService {
             AND t."scheduledAt" IS NULL
         )
       ORDER BY COALESCE(v."driverId", v."ownerId"), "distanceM"
+      ) near
+      ORDER BY "distanceM"
       LIMIT 200`;
   }
 
@@ -279,7 +284,11 @@ export class TripsService {
     estimatedFare: number | null;
     preferredDriverId: string | null;
   }) {
-    const radiusM = (trip.pricingMode === 'BIDDING' ? 150 : 30) * 1000;
+    // The same distance as the driver's own request list.
+    const radiusM =
+      (await this.settings.getInt(
+        trip.pricingMode === 'BIDDING' ? 'driver_bid_km' : 'driver_fixed_km',
+      )) * 1000;
     let rows = (
       await this.nearbyDrivers(trip.vehicleType, trip.pickupLat, trip.pickupLng, radiusM)
     ).map((r) => ({ ...r, distanceM: Number(r.distanceM) }));

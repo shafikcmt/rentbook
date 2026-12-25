@@ -14,7 +14,7 @@ export interface District {
 
 export const DISTRICTS: District[] = [
   // Dhaka division
-  { slug: 'dhaka', name: 'Dhaka', nameBn: 'ঢাকা', division: 'Dhaka', lat: 23.8103, lng: 90.4125 },
+  { slug: 'dhaka', name: 'Dhaka', nameBn: 'ঢাকা', division: 'Dhaka', lat: 23.7276, lng: 90.4106 },
   {
     slug: 'gazipur',
     name: 'Gazipur',
@@ -108,8 +108,8 @@ export const DISTRICTS: District[] = [
     name: 'Shariatpur',
     nameBn: 'শরীয়তপুর',
     division: 'Dhaka',
-    lat: 23.2423,
-    lng: 90.4348,
+    lat: 23.206,
+    lng: 90.3478,
   },
   // Chattogram division
   {
@@ -117,8 +117,8 @@ export const DISTRICTS: District[] = [
     name: 'Chattogram',
     nameBn: 'চট্টগ্রাম',
     division: 'Chattogram',
-    lat: 22.3569,
-    lng: 91.7832,
+    lat: 22.3351,
+    lng: 91.8341,
   },
   {
     slug: 'coxs-bazar',
@@ -304,8 +304,8 @@ export const DISTRICTS: District[] = [
     name: 'Khulna',
     nameBn: 'খুলনা',
     division: 'Khulna',
-    lat: 22.8456,
-    lng: 89.5403,
+    lat: 22.8158,
+    lng: 89.5687,
   },
   {
     slug: 'jashore',
@@ -474,8 +474,8 @@ export const DISTRICTS: District[] = [
     name: 'Lalmonirhat',
     nameBn: 'লালমনিরহাট',
     division: 'Rangpur',
-    lat: 25.9923,
-    lng: 89.2847,
+    lat: 25.9165,
+    lng: 89.4532,
   },
   {
     slug: 'kurigram',
@@ -541,7 +541,7 @@ export function searchDistricts(query: string, limit = 8): District[] {
   ).slice(0, limit);
 }
 
-/** Nearest district centre to a point (used to tag trips with an area for route fares). */
+/** Nearest district centre to a point. For the district a point is in, use `districtAt`. */
 export function nearestDistrict(point: { lat: number; lng: number }): District {
   let best = DISTRICTS[0]!;
   let bestD = Infinity;

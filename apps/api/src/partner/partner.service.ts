@@ -17,10 +17,12 @@ import {
   calculateWaitingCharge,
   canDriverMoveTo,
   formatTaka,
+  haversineKm,
   isHeldForPreferred,
   isWalletOverLimit,
   localBdPhone,
   type PartnerProfileDto,
+  type RequestFeedInfoDto,
   type TripDto,
 } from '@rentbook/types';
 import { AuthService } from '../auth/auth.service';
@@ -29,6 +31,7 @@ import { bidInclude, toBid, toTrip, toVehicle, tripInclude } from '../common/ser
 import { FaresService } from '../fares/fares.service';
 import type { RoleName } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { SmsService } from '../sms/sms.service';
 import { TrackingService } from '../tracking/tracking.service';
@@ -41,9 +44,6 @@ import { ChatService } from '../chat/chat.service';
 import { toTransaction } from '../common/serializers';
 import { FraudService } from '../safety/fraud.service';
 import type { ApplyDto, StatusDto, VehicleInputDto } from './partner.dto';
-
-const NEARBY_KM_FIXED = 30;
-const NEARBY_KM_BIDDING = 150;
 
 @Injectable()
 export class PartnerService {
@@ -60,6 +60,7 @@ export class PartnerService {
     private readonly settlement: SettlementService,
     private readonly chat: ChatService,
     private readonly fraud: FraudService,
+    private readonly settings: SettingsService,
   ) {}
 
   async profile(userId: string): Promise<PartnerProfileDto> {
@@ -268,12 +269,17 @@ export class PartnerService {
     return { ok: true };
   }
 
-  /** Open requests for my vehicle type, nearest first when my location is known. */
+  /**
+   * Open requests for my vehicle type, nearest first when my location is known.
+   * Admin → Settings decides how far a driver sees fixed-fare and bidding bookings.
+   * Bidding trips outside the fixed-fare distance are marked `far`.
+   */
   async openRequests(user: AuthUser): Promise<TripDto[]> {
     const vehicle = await this.assertApproved(user);
     const located = await this.prisma.$queryRaw<Array<{ has: boolean }>>`
       SELECT location IS NOT NULL AS has FROM "Vehicle" WHERE id = ${vehicle.id}`;
 
+    const radius = await this.requestRadius();
     let ids: string[] | null = null;
     let away = new Map<string, number>();
     if (located[0]?.has) {
@@ -287,7 +293,7 @@ export class PartnerService {
           AND ST_DWithin(
             v.location,
             ST_SetSRID(ST_MakePoint(t."pickupLng", t."pickupLat"), 4326)::geography,
-            CASE WHEN t."pricingMode" = 'BIDDING' THEN ${NEARBY_KM_BIDDING * 1000}::float8 ELSE ${NEARBY_KM_FIXED * 1000}::float8 END
+            CASE WHEN t."pricingMode" = 'BIDDING' THEN ${radius.bidding * 1000}::float8 ELSE ${radius.fixed * 1000}::float8 END
           )
         ORDER BY ST_Distance(v.location, ST_SetSRID(ST_MakePoint(t."pickupLng", t."pickupLat"), 4326)::geography)
         LIMIT 50`;
@@ -320,8 +326,69 @@ export class PartnerService {
         myBid: t.bids[0] ? toBid(t.bids[0]) : null,
         awayKm: away.get(t.id) ?? null,
         requestedYou: t.preferredDriverId === user.id,
+        far: (away.get(t.id) ?? 0) > radius.fixed,
       }),
     );
+  }
+
+  private async requestRadius() {
+    const [fixed, bidding] = await Promise.all([
+      this.settings.getInt('driver_fixed_km'),
+      this.settings.getInt('driver_bid_km'),
+    ]);
+    return { fixed, bidding };
+  }
+
+  /** Tells the driver what the request list is based on, so an empty list explains itself. */
+  async requestInfo(user: AuthUser): Promise<RequestFeedInfoDto> {
+    const vehicle = await this.assertApproved(user);
+    const open = {
+      status: { in: ['REQUESTED' as const, 'BIDDING' as const] },
+      customerId: { not: user.id },
+    };
+    const radius = await this.requestRadius();
+    const [otherTypes, sameType] = await Promise.all([
+      this.prisma.trip.count({ where: { ...open, vehicleType: { not: vehicle.type } } }),
+      this.prisma.trip.findMany({
+        where: { ...open, vehicleType: vehicle.type },
+        select: { pickupLat: true, pickupLng: true, pricingMode: true },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+    ]);
+    const { lat, lng, locationAt } = vehicle;
+    const here = lat != null && lng != null ? { lat, lng } : null;
+    return {
+      vehicleType: vehicle.type,
+      registrationNumber: vehicle.registrationNumber,
+      location: here && locationAt ? { ...here, at: locationAt.toISOString() } : null,
+      fixedKm: radius.fixed,
+      biddingKm: radius.bidding,
+      tooFar: here
+        ? sameType.filter(
+            (t) =>
+              haversineKm(here, { lat: t.pickupLat, lng: t.pickupLng }) >
+              (t.pricingMode === 'BIDDING' ? radius.bidding : radius.fixed),
+          ).length
+        : 0,
+      otherTypes,
+    };
+  }
+
+  /** Trips this driver sent a bid on, newest bid first. */
+  async myBids(userId: string): Promise<TripDto[]> {
+    const bids = await this.prisma.bid.findMany({
+      where: { bidderId: userId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: { ...bidInclude, trip: { include: tripInclude } },
+    });
+    return bids.map((b) => {
+      const mine = b.trip.driverId === userId;
+      // Someone else's trip: no phones and not who won it.
+      const trip = mine ? b.trip : { ...b.trip, driver: null, vehicle: null };
+      return toTrip(trip, { hidePhones: !mine, myBid: toBid(b) });
+    });
   }
 
   private async assertFree(userId: string) {

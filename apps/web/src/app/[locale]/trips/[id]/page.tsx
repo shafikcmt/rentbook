@@ -1,6 +1,13 @@
 'use client';
 
-import { priceFairness, type BidDto, type PaymentGateway, type TripDto } from '@rentbook/types';
+import {
+  driverProgress,
+  priceFairness,
+  travelTimeText,
+  type BidDto,
+  type PaymentGateway,
+  type TripDto,
+} from '@rentbook/types';
 import {
   Alert,
   Badge,
@@ -25,6 +32,7 @@ import {
   StarInput,
   TripChatButton,
   gatewayColor,
+  Hotline,
   useAction,
   useApi,
   useErrorText,
@@ -242,7 +250,9 @@ function PayOnline({ trip }: { trip: TripDto }) {
 function TripMap({ trip }: { trip: TripDto }) {
   const t = useTranslations('trip');
   const locale = useLocale();
+  const tc = useTranslations('common');
   const loc = trip.driverLocation;
+  const away = driverProgress(trip);
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 text-sm">
@@ -264,8 +274,21 @@ function TripMap({ trip }: { trip: TripDto }) {
         pickup={{ lat: trip.pickupLat, lng: trip.pickupLng }}
         drop={{ lat: trip.dropLat, lng: trip.dropLng }}
         driver={loc}
+        toDrop={away?.to === 'drop'}
         labels={{ pickup: t('pickupPin'), drop: t('dropPin'), driver: t('driverHere') }}
       />
+      {away ? (
+        <p className="px-4 py-3 font-semibold">
+          {t(away.to === 'pickup' ? 'awayPickup' : 'awayDrop', {
+            km: number(away.km, locale),
+            time: travelTimeText(
+              away.minutes,
+              { hours: tc('hours'), minutes: tc('minutes') },
+              (n) => number(n, locale),
+            ),
+          })}
+        </p>
+      ) : null}
       {!loc ? <p className="px-4 py-3 text-xs text-muted-foreground">{t('noLocation')}</p> : null}
     </Card>
   );
@@ -490,6 +513,8 @@ function TripDetail({ id }: { id: string }) {
         </div>
         {trip.note ? <p className="mt-3 rounded-xl bg-muted p-3 text-xs">{trip.note}</p> : null}
       </Card>
+
+      <Hotline audience="customer" />
 
       <Card className="p-4 text-sm">
         <h2 className="mb-3 flex items-center gap-2 font-semibold">

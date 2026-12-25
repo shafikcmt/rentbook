@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   colors,
+  Hotline,
   gatewayColor,
   Input,
   Loading,
@@ -27,6 +28,8 @@ import {
 import {
   ACTIVE_TRIP_STATUSES,
   canCustomerCancel,
+  driverProgress,
+  travelTimeText,
   CHAT_OPEN_STATUSES,
   priceFairness,
   type BidDto,
@@ -124,6 +127,7 @@ export default function TripScreen() {
     );
   }
 
+  const away = driverProgress(trip);
   const active = ACTIVE_TRIP_STATUSES.includes(trip.status);
   const total = (trip.finalFare ?? 0) + trip.waitingCharge;
   const discount = Math.min(trip.discount, total);
@@ -191,8 +195,17 @@ export default function TripScreen() {
             pickup={{ lat: trip.pickupLat, lng: trip.pickupLng }}
             drop={{ lat: trip.dropLat, lng: trip.dropLng }}
             driver={trip.driverLocation}
+            toDrop={away?.to === 'drop'}
             labels={{ pickup: m.trip.pickupPin, drop: m.trip.dropPin, driver: m.trip.driverHere }}
           />
+          {away ? (
+            <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>
+              {f(away.to === 'pickup' ? m.trip.awayPickup : m.trip.awayDrop, {
+                km: num(away.km),
+                time: travelTimeText(away.minutes, m.common, num),
+              })}
+            </Text>
+          ) : null}
           <Muted style={{ fontSize: 12 }}>
             {trip.driverLocation
               ? f(m.trip.updatedAgo, { time: dateTime(trip.driverLocation.at) })
@@ -272,6 +285,8 @@ export default function TripScreen() {
           <SosButton tripId={trip.id} />
         </View>
       ) : null}
+
+      <Hotline audience="customer" />
 
       <Card>
         <Row label={m.trip.from} value="" />

@@ -1,5 +1,11 @@
 import { api, colors, Field, Input, Muted, radius, storage, useI18n } from '@rentbook/mobile';
-import { describePoint, popularPlaces, suggestPlaces, type PlaceDto } from '@rentbook/types';
+import {
+  describePoint,
+  editKeepsPin,
+  popularPlaces,
+  suggestPlaces,
+  type PlaceDto,
+} from '@rentbook/types';
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
@@ -8,6 +14,8 @@ export interface PickedPlace {
   address: string;
   lat: number;
   lng: number;
+  /** Only the area is known, so the pin must be moved */
+  approx?: boolean;
 }
 
 const RECENT_KEY = 'rb.recentPlaces';
@@ -45,6 +53,18 @@ export function PlaceField({
   const { m, locale } = useI18n();
   const lang = locale === 'en' ? 'en' : 'bn';
   const [text, setText] = useState(value?.address ?? '');
+  // The address as it was picked: typing more around it keeps the pin, changing it doesn't.
+  const [pickedLabel, setPickedLabel] = useState(value?.address ?? '');
+  // The parent renames the place when its pin is moved far on the map.
+  const [shown, setShown] = useState(value?.address);
+  if (value && value.address !== shown) {
+    setShown(value.address);
+    if (value.address !== text) {
+      setText(value.address);
+      setPickedLabel(value.address);
+    }
+  }
+  const hasPin = !!value;
   const [remoteFor, setRemoteFor] = useState<{ q: string; list: PlaceDto[] }>({ q: '', list: [] });
   const [recent, setRecent] = useState<PickedPlace[]>([]);
   const [open, setOpen] = useState(false);
@@ -54,22 +74,23 @@ export function PlaceField({
   const q = text.trim();
   const local = open && q ? suggestPlaces(q, lang, 8) : [];
   const remote = remoteFor.q === q ? remoteFor.list : [];
-  const results = remote.length ? remote : local;
+  const results: PlaceDto[] = remote.length ? remote : local;
   const sure = results.filter((r) => !r.fuzzy);
   const guesses = results.filter((r) => r.fuzzy);
 
   useEffect(() => {
-    if (!open || [...q].length < 3) return;
+    if (!open || hasPin || [...q].length < 3) return;
     const id = setTimeout(() => {
       void api<PlaceDto[]>(`/places/search?q=${encodeURIComponent(q)}&lang=${lang}`)
         .then((list) => setRemoteFor({ q, list }))
         .catch(() => setRemoteFor({ q, list: [] }));
-    }, 300);
+    }, 500);
     return () => clearTimeout(id);
-  }, [q, open, lang]);
+  }, [q, open, lang, hasPin]);
 
   const pick = (place: PickedPlace) => {
     setText(place.address);
+    setPickedLabel(place.address);
     setOpen(false);
     onChange(place);
     void readRecent().then((list) => {
@@ -98,6 +119,7 @@ export function PlaceField({
         // offline name is good enough
       }
       setText(address);
+      setPickedLabel(address);
       setOpen(false);
       onChange({ address, ...point });
     } catch {
@@ -165,7 +187,7 @@ export function PlaceField({
         onChangeText={(v) => {
           setText(v);
           setOpen(true);
-          if (value) onChange(null);
+          if (value) onChange(editKeepsPin(pickedLabel, v) ? { ...value, address: v } : null);
         }}
         onFocus={() => {
           setOpen(true);
@@ -214,17 +236,17 @@ export function PlaceField({
         </View>
       ) : null}
 
-      {open && q && results.length ? (
+      {open && q && !hasPin && results.length ? (
         <View style={box}>
           {sure.map((r) =>
             row(r.id, r.label, r.secondary, () =>
-              pick({ address: r.label, lat: r.lat, lng: r.lng }),
+              pick({ address: r.label, lat: r.lat, lng: r.lng, approx: r.approx }),
             ),
           )}
           {guesses.length ? heading(`✨ ${m.placeSearch.didYouMean}`) : null}
           {guesses.map((r) =>
             row(r.id, r.label, r.secondary, () =>
-              pick({ address: r.label, lat: r.lat, lng: r.lng }),
+              pick({ address: r.label, lat: r.lat, lng: r.lng, approx: r.approx }),
             ),
           )}
         </View>

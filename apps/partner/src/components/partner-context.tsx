@@ -2,7 +2,14 @@
 
 import { normalizeBdPhone, type PartnerProfileDto } from '@rentbook/types';
 import { Alert, Button, Card, LoadingBlock } from '@rentbook/ui';
-import { LoginForm, useApi, useAuth, useErrorText, type ApiState } from '@rentbook/ui/client';
+import {
+  Hotline,
+  LoginForm,
+  useApi,
+  useAuth,
+  useErrorText,
+  type ApiState,
+} from '@rentbook/ui/client';
 import { Clock, ShieldAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
@@ -85,6 +92,7 @@ export function PartnerGate({ children }: { children: ReactNode }) {
             onDone={() => void profile.reload()}
           />
         </Card>
+        <Hotline audience="partner" className="mt-4" />
       </Centered>
     );
   }
@@ -136,6 +144,7 @@ export function PartnerGate({ children }: { children: ReactNode }) {
             ) : null}
           </div>
         </Card>
+        <Hotline audience="partner" className="mt-4" />
       </Centered>
     );
   }

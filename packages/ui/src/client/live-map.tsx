@@ -10,15 +10,16 @@ export interface MapPoint {
   lng: number;
 }
 
-const TILE_URL =
+export const TILE_URL =
   process.env.NEXT_PUBLIC_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const TILE_ATTRIBUTION =
+export const TILE_ATTRIBUTION =
   process.env.NEXT_PUBLIC_MAP_ATTRIBUTION ||
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
 // Inline styles so the pins look right without depending on Tailwind scanning.
-const pin = (bg: string, label: string) =>
-  `<div style="display:flex;flex-direction:column;align-items:center;transform:translateY(-6px)">
+// The dot (7px above the bottom edge) sits exactly on the place.
+export const pin = (bg: string, label: string) =>
+  `<div style="display:flex;flex-direction:column;align-items:center;transform:translateY(calc(-100% + 7px))">
      <div style="background:${bg};color:#fff;font:600 11px/1 system-ui,sans-serif;padding:5px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)">${label}</div>
      <div style="width:10px;height:10px;border-radius:50%;background:${bg};border:2px solid #fff;margin-top:2px;box-shadow:0 1px 3px rgba(0,0,0,.3)"></div>
    </div>`;
@@ -38,12 +39,15 @@ export function LiveMap({
   pickup,
   drop,
   driver,
+  toDrop = false,
   labels,
   className,
 }: {
   pickup: MapPoint;
   drop?: MapPoint | null;
   driver?: MapPoint | null;
+  /** The trip has started: keep the driver and the destination in view, not the pickup */
+  toDrop?: boolean;
   labels: { pickup: string; drop: string; driver: string };
   className?: string;
 }) {
@@ -51,9 +55,9 @@ export function LiveMap({
   const map = useRef<LeafletMap | null>(null);
   const driverMarker = useRef<Marker | null>(null);
   const leaflet = useRef<typeof Leaflet | null>(null);
-  const latest = useRef({ pickup, drop, driver, labels });
+  const latest = useRef({ pickup, drop, driver, toDrop, labels });
   useEffect(() => {
-    latest.current = { pickup, drop, driver, labels };
+    latest.current = { pickup, drop, driver, toDrop, labels };
   });
 
   // Create the map once (Leaflet needs `window`, so it loads on the client only).
@@ -93,6 +97,20 @@ export function LiveMap({
     };
   }, []);
 
+  /** Show the driver together with the stop they are heading to. */
+  function fitDriver() {
+    const { driver: dv, pickup: p, drop: d, toDrop: started } = latest.current;
+    if (!dv || !map.current || !leaflet.current) return;
+    const stop = started && d ? d : p;
+    map.current.fitBounds(
+      leaflet.current.latLngBounds([
+        [dv.lat, dv.lng],
+        [stop.lat, stop.lng],
+      ]),
+      { padding: [56, 56], maxZoom: 16 },
+    );
+  }
+
   function syncDriver() {
     const L = leaflet.current;
     const m = map.current;
@@ -115,14 +133,7 @@ export function LiveMap({
         }),
         zIndexOffset: 1000,
       }).addTo(m);
-      // First time we see the driver: show both the driver and the pickup.
-      m.fitBounds(
-        L.latLngBounds([
-          [dv.lat, dv.lng],
-          [latest.current.pickup.lat, latest.current.pickup.lng],
-        ]),
-        { padding: [56, 56], maxZoom: 16 },
-      );
+      fitDriver();
     }
     if (!m.getBounds().pad(-0.1).contains([dv.lat, dv.lng])) m.panTo([dv.lat, dv.lng]);
   }
@@ -130,6 +141,10 @@ export function LiveMap({
   useEffect(() => {
     syncDriver();
   }, [driver?.lat, driver?.lng]);
+
+  useEffect(() => {
+    fitDriver();
+  }, [toDrop]);
 
   return <div ref={box} className={className ?? 'h-64 w-full'} style={{ zIndex: 0 }} />;
 }

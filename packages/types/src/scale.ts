@@ -3,7 +3,7 @@
  * Pure functions shared by the API (source of truth) and the UIs (preview only).
  * Money is always an integer in poisha.
  */
-import { haversineKm, type LatLng } from './trip.js';
+import { haversineKm, ROAD_FACTOR, type LatLng } from './trip.js';
 
 // ---------------------------------------------------------------------------
 // Smart matching
@@ -19,6 +19,7 @@ export interface MatchCandidate {
 
 /** Average city speed used for "arrives in ~N min" (Bangladesh traffic, km/h). */
 export const CITY_SPEED_KMH = 18;
+const HIGHWAY_SPEED_KMH = 40;
 
 /** Minutes for a vehicle `km` away to reach the pickup. Always at least 2. */
 export function etaMinutes(km: number): number {
@@ -219,4 +220,48 @@ export function isHeldForPreferred(
   if (!trip.preferredDriverId || trip.preferredDriverId === viewerId) return false;
   if (trip.pricingMode !== 'FIXED') return false;
   return now.getTime() - trip.createdAt.getTime() < PREFERRED_DRIVER_SECONDS * 1000;
+}
+
+/** Driving time over any distance: the first 10 km at city speed, the rest on the highway. */
+export function travelMinutes(km: number): number {
+  const city = Math.min(km, 10);
+  return Math.max(2, Math.round((city / CITY_SPEED_KMH + (km - city) / HIGHWAY_SPEED_KMH) * 60));
+}
+
+/** "35 minutes" or "2 hours 10 minutes", in the reader's language. */
+export function travelTimeText(
+  minutes: number,
+  words: { hours: string; minutes: string },
+  num: (n: number) => string,
+): string {
+  // Nobody needs "4 hours 37 minutes": round long trips to 10 minutes.
+  const total = minutes >= 60 ? Math.round(minutes / 10) * 10 : minutes;
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return [h ? `${num(h)} ${words.hours}` : '', m || !h ? `${num(m)} ${words.minutes}` : '']
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** How far the driver still is from the next stop, from their live position. */
+export function driverProgress(trip: {
+  status: string;
+  pickupLat: number;
+  pickupLng: number;
+  dropLat: number;
+  dropLng: number;
+  driverLocation?: LatLng | null;
+}): { to: 'pickup' | 'drop'; km: number; minutes: number } | null {
+  if (!trip.driverLocation) return null;
+  const started = trip.status === 'IN_PROGRESS' || trip.status === 'WAITING';
+  if (!started && trip.status !== 'ACCEPTED' && trip.status !== 'DRIVER_ARRIVING') return null;
+  const stop = started
+    ? { lat: trip.dropLat, lng: trip.dropLng }
+    : { lat: trip.pickupLat, lng: trip.pickupLng };
+  const km = haversineKm(trip.driverLocation, stop) * ROAD_FACTOR;
+  return {
+    to: started ? 'drop' : 'pickup',
+    km: Math.round(km * 10) / 10,
+    minutes: travelMinutes(km),
+  };
 }

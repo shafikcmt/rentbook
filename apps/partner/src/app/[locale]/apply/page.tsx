@@ -2,7 +2,7 @@
 
 import type { PartnerProfileDto } from '@rentbook/types';
 import { Alert, Button, Card, cn, Field, Input } from '@rentbook/ui';
-import { api, FileUpload, fileUrl, useAction, useErrorText } from '@rentbook/ui/client';
+import { api, FileUpload, fileUrl, Hotline, useAction, useErrorText } from '@rentbook/ui/client';
 import {
   ArrowLeft,
   ArrowRight,
@@ -656,6 +656,7 @@ export default function ApplyPage() {
         </header>
         <div className="mx-auto max-w-xl px-4 pb-6">
           <ApplyWizard />
+          <Hotline audience="partner" className="mt-4" />
         </div>
       </div>
     </PartnerGate>

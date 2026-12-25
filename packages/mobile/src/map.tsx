@@ -19,6 +19,7 @@ export function TripMap({
   pickup,
   drop,
   driver,
+  toDrop = false,
   labels,
   height = 240,
   tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -26,6 +27,8 @@ export function TripMap({
   pickup: Point;
   drop?: Point | null;
   driver?: Point | null;
+  /** The trip has started: keep the driver and the destination in view, not the pickup */
+  toDrop?: boolean;
   labels: { pickup: string; drop: string; driver: string };
   height?: number;
   tileUrl?: string;
@@ -33,9 +36,9 @@ export function TripMap({
   const ref = useRef<WebView>(null);
   // Build the page once per trip; later driver moves are sent with injectJavaScript.
   const html = useMemo(
-    () => mapHtml({ pickup, drop: drop ?? null, labels, tileUrl }),
+    () => mapHtml({ pickup, drop: drop ?? null, toDrop, labels, tileUrl }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pickup.lat, pickup.lng, drop?.lat, drop?.lng, tileUrl],
+    [pickup.lat, pickup.lng, drop?.lat, drop?.lng, toDrop, tileUrl],
   );
 
   useEffect(() => {
@@ -79,6 +82,7 @@ export function TripMap({
 function mapHtml(opts: {
   pickup: Point;
   drop: Point | null;
+  toDrop: boolean;
   labels: { pickup: string; drop: string; driver: string };
   tileUrl: string;
 }) {
@@ -86,7 +90,7 @@ function mapHtml(opts: {
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>html,body,#m{margin:0;height:100%;background:#e3f6ec}.pin{display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%)}
+<style>html,body,#m{margin:0;height:100%;background:#e3f6ec}.pin{display:flex;flex-direction:column;align-items:center;transform:translate(-50%,calc(-100% + 7px))}
 .tag{color:#fff;font:600 11px system-ui,sans-serif;padding:4px 8px;border-radius:999px;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;border:2px solid #fff;margin-top:2px}
 .car{width:32px;height:32px;border-radius:50%;background:#0f9d58;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:grid;place-items:center;font-size:16px;transform:translate(-50%,-50%)}</style>
@@ -96,7 +100,97 @@ function pin(c,t){return L.divIcon({className:'',iconSize:[0,0],html:'<div class
 var pts=[[o.pickup.lat,o.pickup.lng]];L.marker(pts[0],{icon:pin('#0f9d58',o.labels.pickup)}).addTo(m);
 if(o.drop){pts.push([o.drop.lat,o.drop.lng]);L.marker(pts[1],{icon:pin('#111827',o.labels.drop)}).addTo(m);L.polyline(pts,{color:'#0f9d58',weight:3,opacity:.6,dashArray:'6 8'}).addTo(m);}
 m.fitBounds(pts,{padding:[40,40],maxZoom:15});var d=null;
-window.setDriver=function(a,b){if(!d){d=L.marker([a,b],{icon:L.divIcon({className:'',iconSize:[0,0],html:'<div class="car">🚗</div>'}),zIndexOffset:1000}).addTo(m);m.fitBounds([[a,b],pts[0]],{padding:[50,50],maxZoom:16});}else{d.setLatLng([a,b]);if(!m.getBounds().pad(-0.1).contains([a,b]))m.panTo([a,b]);}};
+window.setDriver=function(a,b){if(!d){d=L.marker([a,b],{icon:L.divIcon({className:'',iconSize:[0,0],html:'<div class="car">🚗</div>'}),zIndexOffset:1000}).addTo(m);m.fitBounds([[a,b],(o.toDrop&&pts[1])||pts[0]],{padding:[50,50],maxZoom:16});}else{d.setLatLng([a,b]);if(!m.getBounds().pad(-0.1).contains([a,b]))m.panTo([a,b]);}};
+</script></body></html>`;
+}
+
+/** Booking map: drag a pin, or tap to set the place chosen in `tapEnd`. */
+export function PinMap({
+  pickup,
+  drop,
+  onMove,
+  onTap,
+  focus = null,
+  labels,
+  height = 240,
+  tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+}: {
+  pickup: Point | null;
+  drop: Point | null;
+  onMove: (which: 'pickup' | 'drop', to: Point) => void;
+  onTap: (at: Point) => void;
+  /** Zoom to this pin so it can be placed precisely */
+  focus?: 'pickup' | 'drop' | null;
+  labels: { pickup: string; drop: string };
+  height?: number;
+  tileUrl?: string;
+}) {
+  const ref = useRef<WebView>(null);
+  const html = useMemo(
+    () => pinMapHtml({ labels, tileUrl }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tileUrl, labels.pickup, labels.drop],
+  );
+  const at = (p: Point | null) => (p ? { lat: p.lat, lng: p.lng } : null);
+  const payload = JSON.stringify({ pickup: at(pickup), drop: at(drop) });
+  const push = () => ref.current?.injectJavaScript(`window.setData(${payload}); true;`);
+  useEffect(() => {
+    push();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payload]);
+  useEffect(() => {
+    if (focus) ref.current?.injectJavaScript(`window.focusPin('${focus}'); true;`);
+  }, [focus]);
+  if (Platform.OS === 'web') return null;
+  return (
+    <View style={{ height, borderRadius: radius.lg, overflow: 'hidden' }}>
+      <WebViewView
+        ref={ref}
+        originWhitelist={['*']}
+        source={{ html }}
+        javaScriptEnabled
+        nestedScrollEnabled
+        onLoadEnd={push}
+        onMessage={(e) => {
+          const msg = JSON.parse(e.nativeEvent.data) as Point & {
+            which: 'pickup' | 'drop' | 'tap';
+          };
+          const to = { lat: msg.lat, lng: msg.lng };
+          if (msg.which === 'tap') onTap(to);
+          else onMove(msg.which, to);
+        }}
+      />
+    </View>
+  );
+}
+
+export function pinMapHtml(opts: { labels: { pickup: string; drop: string }; tileUrl: string }) {
+  const data = JSON.stringify(opts).replace(/</g, '\\u003c');
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>html,body,#m{margin:0;height:100%;background:#e3f6ec}.pin{display:flex;flex-direction:column;align-items:center;width:max-content;padding:14px 14px 0;transform:translate(-50%,calc(-100% + 7px))}
+.tag{color:#fff;font:600 13px system-ui,sans-serif;padding:7px 11px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.dot{width:10px;height:10px;border-radius:50%;border:2px solid #fff;margin-top:2px}</style>
+</head><body><div id="m"></div><script>
+var o=${data};var m=L.map('m',{zoomControl:false}).setView([23.7,90.35],7);
+L.tileLayer(o.tileUrl,{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(m);
+var mk={},tapped=false;
+function r(n){return Number(n.toFixed(6))}
+function send(w,p){if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({which:w,lat:r(p.lat),lng:r(p.lng)}))}
+m.on('click',function(e){tapped=true;send('tap',e.latlng)});
+window.setData=function(d){var moved=false;
+ ['pickup','drop'].forEach(function(w){var p=d[w];
+  if(!p){if(mk[w]){mk[w].remove();delete mk[w]}return}
+  if(mk[w]){var a=mk[w].getLatLng();if(a.lat===p.lat&&a.lng===p.lng)return;mk[w].setLatLng([p.lat,p.lng])}
+  else{var c=w==='pickup'?'#0f9d58':'#111827';
+   mk[w]=L.marker([p.lat,p.lng],{draggable:true,autoPan:true,icon:L.divIcon({className:'',iconSize:[0,0],html:'<div class="pin"><div class="tag" style="background:'+c+'">'+o.labels[w]+'</div><div class="dot" style="background:'+c+'"></div></div>'})}).addTo(m);
+   mk[w].on('dragend',function(){var q=mk[w].getLatLng();q=L.latLng(r(q.lat),r(q.lng));mk[w].setLatLng(q);send(w,q)})}
+  moved=true});
+ var pts=Object.keys(mk).map(function(k){return mk[k].getLatLng()});
+ if(moved&&pts.length&&!tapped)m.fitBounds(L.latLngBounds(pts),{paddingTopLeft:[48,60],paddingBottomRight:[48,24],maxZoom:15});
+ if(moved)tapped=false;};
+window.focusPin=function(w){if(mk[w])m.setView(mk[w].getLatLng(),15)};
 </script></body></html>`;
 }
 

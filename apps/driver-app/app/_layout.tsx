@@ -3,6 +3,7 @@ import {
   AuthProvider,
   Banner,
   Button,
+  Hotline,
   config,
   I18nProvider,
   Loading,
@@ -55,6 +56,7 @@ function NotReady() {
         busy={profile.refreshing}
         onPress={() => void profile.reload()}
       />
+      <Hotline audience="partner" />
       <Button variant="ghost" title={m.common.logout} onPress={() => void signOut()} />
     </Screen>
   );
@@ -100,7 +102,8 @@ function Gate() {
   const { me, loading } = useAuth();
   const { m } = useI18n();
   if (loading) return <Loading />;
-  if (!me) return <LoginScreen title={m.partner.title} subtitle={m.auth.subtitle} />;
+  if (!me)
+    return <LoginScreen title={m.partner.title} subtitle={m.auth.subtitle} audience="partner" />;
   return (
     <ProfileProvider>
       <PartnerGate />

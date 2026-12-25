@@ -108,3 +108,17 @@ The owner wanted an app like Lalamove / Truck Lagbe / Uber for areas of Banglade
 
 - **Asked:** the project is moving to another Claude account; put the whole history in GitHub so any Claude can continue.
 - **Built:** [HANDOVER.md](../HANDOVER.md), this log, [CHAT-HISTORY.bn.md](CHAT-HISTORY.bn.md), and a pointer in CLAUDE.md. No code changed.
+
+## PR 20: Addresses, maps, bids and hotline (2026-12-25)
+
+- **Asked:** demo drivers see no bids; map locations are wrong; use Barikoi but keep the cost down with our own lists and show the calls used, like the SMS report; the driver's bid distance set by the admin; customer and driver see each other on the map and can call; a hotline for people who can't register or book alone.
+- **Why bids were missing:** the driver's GPS was more than 150 km from the pickup, or the vehicle type was different, and the screen did not say so.
+- **Why locations were wrong:** upazilas were not in the list, editing the text kept the old coordinates, the pin was drawn 24 px too low, and some district centres (Dhaka, Shariatpur, Lalmonirhat) were off by up to 19 km.
+- **Built, addresses:** all upazilas, 26 more Dhaka areas, about 3,050 bazars and 727 post-office areas. Our own list answers first; Barikoi is asked only when it has no clear answer, at most 60 times per visitor per hour, and stops by itself at the monthly limit. Admin → Map & address: key (encrypted), limit, test button, calls used.
+- **Built, booking map:** tap to set a place, drag to fine-tune, on the website and in the customer app.
+- **Built, drivers:** Admin → Settings decides how far fixed-fare (30 km) and bidding (500 km) bookings show; far bids are a separate list; an empty list explains itself; "My bids" shows what happened to each bid.
+- **Built, trips:** the driver has a map of the customer's pickup and themselves, both sides see distance and time, and the location is now also sent from the trip page and while the car stands still.
+- **Built, hotline:** Admin → Settings → Hotline number shows a call card on partner sign-in, sign-up and waiting pages, the customer's trip page, the footer and both apps. Staff add the partner with Admin → Partners → add.
+- **Data sources:** geoBoundaries and COD-AB (upazila positions), OpenStreetMap (bazars, ODbL), GeoNames (post offices), found through github.com/ifahimreza/bangladesh-geojson and github.com/rajuAhmed1705/bangladesh-address. Credits are in the data files; keep them. Unions were left out: no coordinates. Highway lines were left out: a road is not a pickup point.
+- **Code:** `packages/types/src/{place-search,upazilas,trip,scale}.ts`, `apps/api/src/places`, `packages/ui/src/client/{pin-map,hotline}.tsx`, `packages/mobile/src/{map,hotline}.tsx`.
+- **Not tested:** a real Barikoi key (a stand-in server was used) and real phones.

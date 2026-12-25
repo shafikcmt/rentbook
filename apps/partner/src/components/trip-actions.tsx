@@ -1,10 +1,17 @@
 'use client';
 
-import type { TripDto, TripStatus } from '@rentbook/types';
+import {
+  ACTIVE_TRIP_STATUSES,
+  driverProgress,
+  travelTimeText,
+  type TripDto,
+  type TripStatus,
+} from '@rentbook/types';
 import { Alert, Badge, Button, Card, Field, Input, Sheet } from '@rentbook/ui';
 import {
   api,
   dateTime,
+  LiveMap,
   localPhone,
   money,
   number,
@@ -15,6 +22,7 @@ import {
   TripStatusBadge,
   useAction,
   useErrorText,
+  type MapPoint,
 } from '@rentbook/ui/client';
 import { Banknote, Clock, MapPin, Navigation, Phone, Smartphone, Undo2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -27,9 +35,12 @@ const mapLink = (lat: number, lng: number) =>
 /** The driver's current trip with one big "next step" button. */
 export function TripActions({
   trip,
+  me,
   onChange,
 }: {
   trip: TripDto;
+  /** My position right now, from this device */
+  me?: MapPoint | null;
   onChange: (trip: TripDto | null) => void;
 }) {
   const t = useTranslations();
@@ -42,6 +53,9 @@ export function TripActions({
   const [cashOpen, setCashOpen] = useState(false);
   const [stars, setStars] = useState(0);
   const [rated, setRated] = useState(false);
+  const here = me ?? trip.driverLocation ?? null;
+  const started = trip.status === 'IN_PROGRESS' || trip.status === 'WAITING';
+  const away = driverProgress({ ...trip, driverLocation: here });
   const Icon = vehicleIcons[trip.vehicleType];
   const isRound = trip.type === 'ROUND_TRIP';
 
@@ -116,6 +130,36 @@ export function TripActions({
           ) : null}
         </div>
       </div>
+
+      {ACTIVE_TRIP_STATUSES.includes(trip.status) ? (
+        <div className="border-b border-border">
+          <LiveMap
+            key={`${trip.id}:${started}`}
+            className="h-64 w-full"
+            pickup={{ lat: trip.pickupLat, lng: trip.pickupLng }}
+            drop={{ lat: trip.dropLat, lng: trip.dropLng }}
+            driver={here}
+            toDrop={started}
+            labels={{
+              pickup: started ? t('trip.pickupPin') : t('trip.customerHere'),
+              drop: t('trip.dropPin'),
+              driver: t('trip.youHere'),
+            }}
+          />
+          <p className="px-4 py-3 text-sm font-semibold">
+            {away
+              ? t(away.to === 'pickup' ? 'trip.awayPickup' : 'trip.awayDrop', {
+                  km: number(away.km, locale),
+                  time: travelTimeText(
+                    away.minutes,
+                    { hours: t('common.hours'), minutes: t('common.minutes') },
+                    (n) => number(n, locale),
+                  ),
+                })
+              : t('trip.turnOnGps')}
+          </p>
+        </div>
+      ) : null}
 
       <div className="space-y-2 p-4 text-sm">
         <div className="flex gap-2">

@@ -34,6 +34,8 @@ export const SETTING_FIELDS = {
   referral_discount: /^[0-9]{1,7}$/, // poisha
   default_negative_limit: /^[0-9]{1,8}$/, // poisha
   long_trip_km: /^[0-9]{1,4}$/,
+  driver_fixed_km: /^[1-9][0-9]{0,2}$/, // how far drivers see fixed-fare bookings
+  driver_bid_km: /^[1-9][0-9]{0,2}$/, // how far drivers see bookings to bid on
 } as const;
 
 export type SettingKey = keyof typeof SETTING_FIELDS;
@@ -64,6 +66,8 @@ const DEFAULTS: Partial<Record<SettingKey, string>> = {
   referral_discount: '5000', // ৳50 off the first ride
   default_negative_limit: '100000', // ৳1,000
   long_trip_km: '60',
+  driver_fixed_km: '30',
+  driver_bid_km: '500',
 };
 
 @Injectable()

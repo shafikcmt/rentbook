@@ -1,6 +1,7 @@
 import { DISTRICTS, VehicleType } from '@rentbook/types';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
+import { getPublicSettings } from '@/lib/settings';
 import { PARTNER_URL, slugOfVehicle } from '@/lib/site';
 
 const FOOTER_DISTRICTS = [
@@ -21,6 +22,7 @@ const FOOTER_DISTRICTS = [
 export async function SiteFooter() {
   const t = await getTranslations();
   const locale = await getLocale();
+  const { support_phone } = await getPublicSettings();
   const districts = DISTRICTS.filter((d) => FOOTER_DISTRICTS.includes(d.slug));
   return (
     <footer className="border-t border-border bg-muted/40 pb-24 pt-10 text-sm sm:pb-10">
@@ -36,6 +38,14 @@ export async function SiteFooter() {
           <a href={PARTNER_URL} className="mt-3 inline-block font-medium text-primary">
             {t('web.becomePartner')} →
           </a>
+          {support_phone ? (
+            <a
+              href={`tel:${support_phone}`}
+              className="mt-3 flex min-h-11 items-center font-semibold"
+            >
+              {t('hotline.title')}: {support_phone}
+            </a>
+          ) : null}
         </div>
         <div>
           <div className="font-semibold">{t('web.vehiclesTitle')}</div>

@@ -2,6 +2,7 @@
 
 import { MessageCircle, PhoneCall } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { usePathname } from '@/i18n/navigation';
 import { track } from '@/lib/tracking';
 
 /**
@@ -10,7 +11,9 @@ import { track } from '@/lib/tracking';
  */
 export function ContactButtons({ phone, whatsapp }: { phone?: string; whatsapp?: string }) {
   const t = useTranslations('web');
-  if (!phone && !whatsapp) return null;
+  // The trip page has its own hotline card, and these would cover "call the driver".
+  const onTrip = usePathname().startsWith('/trips/');
+  if (onTrip || (!phone && !whatsapp)) return null;
   return (
     <div className="fixed bottom-4 right-4 z-40 flex flex-col gap-2">
       {whatsapp ? (

@@ -143,3 +143,10 @@ The owner wanted an app like Lalamove / Truck Lagbe / Uber for areas of Banglade
 - **Why:** the browser gives the position. With a VPN, or on a computer without GPS, it guesses from the network, and RentBook trusted and saved whatever it got.
 - **Built:** positions outside Bangladesh, or more than 5 km uncertain, are not shown or used, on the web and in both apps, and the screen says what to do. The API also refuses to save positions outside Bangladesh, and a migration clears the ones already saved. "Use my location" always asks the device again.
 - **Code:** `packages/types/src/geo.ts` (limits), `apps/partner/src/components/live-location.ts`, `saveLocation` in `apps/api/src/partner/partner.service.ts`.
+
+## Type your area when there is no GPS (2026-12-25)
+
+- **Asked:** Google Maps shows the same wrong country on the owner's computer; find a solution.
+- **Built:** when the device gives no usable position, the partner panel asks "Where are you now?" and matches bookings from the typed area. The next real GPS position replaces it.
+- **Rule:** a typed area has no `Vehicle.locationAt`. Customers, share links and fraud checks need that time, so they never treat it as a live position, and it is refused during a trip.
+- **Code:** `apps/partner/src/components/area-picker.tsx`, `saveLocation` / `updateLocation` in `apps/api/src/partner/partner.service.ts`. Not in the driver app: phones have GPS.

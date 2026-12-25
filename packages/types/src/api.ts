@@ -127,8 +127,8 @@ export interface MapApiTestDto {
 export interface RequestFeedInfoDto {
   vehicleType: VehicleType;
   registrationNumber: string;
-  /** Where the vehicle is for matching; null = never shared a location */
-  location: LatLngAt | null;
+  /** Where the vehicle is for matching; null = unknown. `at` is null when the driver typed it. */
+  location: { lat: number; lng: number; at: string | null } | null;
   fixedKm: number;
   biddingKm: number;
   /** Open bookings for my vehicle type that are outside those distances */

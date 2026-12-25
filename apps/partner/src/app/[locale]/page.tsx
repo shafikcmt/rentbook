@@ -1,6 +1,12 @@
 'use client';
 
-import { ACTIVE_TRIP_STATUSES, awayKm, locationProblem, type TripDto } from '@rentbook/types';
+import {
+  ACTIVE_TRIP_STATUSES,
+  awayKm,
+  locationProblem,
+  type RequestFeedInfoDto,
+  type TripDto,
+} from '@rentbook/types';
 import { Alert, Button, Card, LoadingBlock, Segmented, StatCard } from '@rentbook/ui';
 import {
   api,
@@ -15,6 +21,7 @@ import {
 import { Banknote, List, Map as MapIcon, Power, Radio, Route, Wallet } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
+import { AreaPicker } from '@/components/area-picker';
 import { useLiveLocation } from '@/components/live-location';
 import { useProfile } from '@/components/partner-context';
 import { PartnerShell } from '@/components/partner-shell';
@@ -58,6 +65,15 @@ function Dashboard() {
   const onTrip = !!current && ACTIVE_TRIP_STATUSES.includes(current.status);
   const gps = useLiveLocation(online || onTrip, onTrip);
   const sharing = gps.sharing;
+  const info = useApi<RequestFeedInfoDto>(
+    gps.needsArea && !blocked ? '/partner/requests/info' : null,
+  );
+  const place = info.data?.location;
+  // `at` is empty when the driver typed the area instead of the device sending it.
+  const typedArea = useMemo(
+    () => (gps.needsArea && place && !place.at ? { lat: place.lat, lng: place.lng } : null),
+    [gps.needsArea, place],
+  );
 
   // Distance from where I am right now (falls back to the server's last known position).
   const list = useMemo(
@@ -209,6 +225,16 @@ function Dashboard() {
         </Alert>
       ) : null}
 
+      {gps.needsArea && !blocked ? (
+        <AreaPicker
+          area={typedArea}
+          onSaved={() => {
+            void info.reload();
+            void requests.reload();
+          }}
+        />
+      ) : null}
+
       {current ? (
         <section>
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -265,7 +291,7 @@ function Dashboard() {
           {view === 'map' ? (
             <Card className="mb-3 overflow-hidden p-0">
               <RequestsMap
-                me={gps.position}
+                me={gps.position ?? typedArea}
                 pins={pins}
                 selectedId={selected}
                 onSelect={setSelected}
@@ -273,7 +299,7 @@ function Dashboard() {
                 labels={{ me: t('partner.mapYou'), details: t('partner.mapDetails') }}
                 className="h-72 w-full sm:h-96"
               />
-              {gps.problem ? null : (
+              {gps.problem || typedArea ? null : (
                 <p className="px-4 py-2.5 text-xs text-muted-foreground">
                   {gps.denied || !gps.position ? t('partner.mapNoGps') : t('partner.mapHint')}
                 </p>

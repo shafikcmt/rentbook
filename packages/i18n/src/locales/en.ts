@@ -113,8 +113,7 @@ export const en = {
     dropPlaceholder: 'Type area, road or district',
     useMyLocation: 'Use my current location',
     myLocation: 'My current location',
-    locationWrong:
-      'Could not get your exact location (common with a VPN or a computer without GPS). Type the address or pick it on the map.',
+    locationWrong: 'We could not get your real location. Type the address or pick it on the map.',
     locationDenied: 'Location permission denied. Please type the address.',
     pickFromList: 'Pick an address from the list',
     vehicle: 'Vehicle',
@@ -581,17 +580,10 @@ export const en = {
     mapHint: 'Tap a pin to see the address and how far it is from you.',
     mapYou: 'You',
     mapBid: 'Bid',
-    setAreaTitle: 'Where are you now?',
-    setAreaPlaceholder: 'Area or upazila, e.g. Araihazar',
-    setAreaHint:
-      'We show bookings near this area. During a trip, the customer needs your phone GPS.',
-    myArea: 'Your area: {place}',
-    changeArea: 'Change area',
-    whyArea: 'The area you set: {place}.',
     gpsOutside:
-      'Your device reports a place outside Bangladesh, so it is not shown. Turn off any VPN, or log in from a phone with GPS on.',
+      'We could not get your real location. Turn off any VPN or use your phone, and it will appear by itself.',
     gpsCoarse:
-      'Your exact location is not available. Computers usually have no GPS. Log in from a phone with GPS on.',
+      'We could not get your exact location. Turn on phone GPS and it will appear by itself.',
     mapNoGps: 'Turn on location to see your position and the distance to each booking.',
     mapDetails: 'See details',
     mapShow: 'Map',

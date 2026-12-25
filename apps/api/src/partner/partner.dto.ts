@@ -78,8 +78,6 @@ export class OnlineDto {
 export class LocationDto {
   @IsLatitude() lat: number;
   @IsLongitude() lng: number;
-  /** Typed by the driver because the device has no real GPS */
-  @IsOptional() @IsBoolean() manual?: boolean;
 }
 
 export class BidDto {

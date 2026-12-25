@@ -16,7 +16,6 @@ const IDLE_GAP_MS = 60_000;
 export function useLiveLocation(online: boolean, onTrip: boolean) {
   const [position, setPosition] = useState<MapPoint | null>(null);
   const [denied, setDenied] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [problem, setProblem] = useState<LocationProblem | null>(null);
   useEffect(() => {
     if (!online || !navigator.geolocation) return;
@@ -32,7 +31,6 @@ export function useLiveLocation(online: boolean, onTrip: boolean) {
       (p) => {
         const here = { lat: p.coords.latitude, lng: p.coords.longitude };
         setDenied(false);
-        setFailed(false);
         const wrong = locationProblem(here, p.coords.accuracy);
         setProblem(wrong);
         if (wrong) return;
@@ -41,7 +39,6 @@ export function useLiveLocation(online: boolean, onTrip: boolean) {
         if (Date.now() - last >= gap) send();
       },
       (err) => {
-        setFailed(true);
         if (err.code === err.PERMISSION_DENIED) {
           setDenied(true);
           setPosition(null);
@@ -62,7 +59,5 @@ export function useLiveLocation(online: boolean, onTrip: boolean) {
     denied: online && denied,
     /** The device gave a position we can't trust, and there is no good one yet */
     problem: online && !position ? problem : null,
-    /** No usable position at all: let the driver type their area */
-    needsArea: online && !onTrip && !position && (failed || problem !== null),
   };
 }

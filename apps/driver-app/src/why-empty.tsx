@@ -25,9 +25,9 @@ export function WhyEmpty() {
           {data.location ? (
             <Muted>
               •{' '}
-              {f(data.location.at ? p.whyPlace : p.whyArea, {
+              {f(p.whyPlace, {
                 place: describePoint(data.location, locale === 'en' ? 'en' : 'bn').label,
-                time: data.location.at ? dateTime(data.location.at) : '',
+                time: dateTime(data.location.at),
               })}
             </Muted>
           ) : null}

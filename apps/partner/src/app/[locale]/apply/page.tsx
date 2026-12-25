@@ -20,7 +20,7 @@ import {
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LocaleSwitcher } from '@/components/locale-switcher';
-import { LogOutLink, PartnerGate, useProfile } from '@/components/partner-context';
+import { SwitchAccount, PartnerGate, useProfile } from '@/components/partner-context';
 import {
   emptyVehicle,
   VehicleForm,
@@ -106,7 +106,6 @@ function ApplyWizard() {
   const [d, setD] = useState<Draft>(() => initialDraft(p));
   const [showErrors, setShowErrors] = useState(false);
   const action = useAction();
-  const top = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   const set = (patch: Partial<Draft>) => setD((prev) => ({ ...prev, ...patch }));
@@ -154,7 +153,8 @@ function ApplyWizard() {
     if (!step) return;
     setShowErrors(false);
     set({ step });
-    top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // All the way up, so "use another number" is in view on every step.
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const next = () => {
     if (!stepValid[d.step]) {
@@ -212,7 +212,7 @@ function ApplyWizard() {
         else next();
       }}
     >
-      <div ref={top} className="scroll-mt-4">
+      <div>
         <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{t('partner.apply.title')}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t('partner.apply.subtitle')}</p>
       </div>
@@ -652,12 +652,10 @@ export default function ApplyPage() {
             </span>
             {t('partner.title')}
           </div>
-          <div className="flex items-center gap-1">
-            <LogOutLink />
-            <LocaleSwitcher />
-          </div>
+          <LocaleSwitcher />
         </header>
         <div className="mx-auto max-w-xl px-4 pb-6">
+          <SwitchAccount className="mb-5" />
           <ApplyWizard />
           <Hotline audience="partner" className="mt-4" />
         </div>

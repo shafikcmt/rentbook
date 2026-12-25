@@ -1,16 +1,18 @@
 'use client';
 
 import { normalizeBdPhone, type PartnerProfileDto } from '@rentbook/types';
-import { Alert, Button, Card, LoadingBlock } from '@rentbook/ui';
+import { Alert, Button, Card, cn, LoadingBlock } from '@rentbook/ui';
 import {
+  forgetLastLogin,
   Hotline,
+  localPhone,
   LoginForm,
   useApi,
   useAuth,
   useErrorText,
   type ApiState,
 } from '@rentbook/ui/client';
-import { Clock, LogOut, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Clock, ShieldAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
@@ -24,28 +26,45 @@ export function useProfile() {
   return ctx;
 }
 
-/** For the pages before approval, which have no menu. Hidden while logged out. */
-export function LogOutLink() {
-  const t = useTranslations('common');
+/**
+ * For the pages before approval, which have no menu: shows which number is logged in and a way
+ * out, so a wrong number never traps anyone in the form. The draft stays saved for that number.
+ */
+export function SwitchAccount({ className }: { className?: string }) {
+  const t = useTranslations('auth');
   const { me, signOut } = useAuth();
   if (!me) return null;
   return (
-    <button
-      type="button"
-      onClick={signOut}
-      className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-red-700 hover:bg-red-500/10"
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-x-3 rounded-2xl border border-border bg-card px-4 py-2 text-sm',
+        className,
+      )}
     >
-      <LogOut className="size-4" />
-      {t('logout')}
-    </button>
+      <span className="text-muted-foreground">
+        {t('loggedInAs', { phone: localPhone(me.phone) })}
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          forgetLastLogin();
+          // The login form opens right here; an old invite's ?phone= must not fill it again.
+          window.history.replaceState(null, '', window.location.pathname);
+          signOut();
+        }}
+        className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-primary"
+      >
+        <ArrowLeft className="size-4" />
+        {t('switchAccount')}
+      </button>
+    </div>
   );
 }
 
 function Centered({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-muted/40">
-      <div className="flex items-center justify-end gap-2 p-4">
-        <LogOutLink />
+      <div className="flex justify-end p-4">
         <LocaleSwitcher />
       </div>
       <div className="mx-auto max-w-md px-4 pb-10">{children}</div>
@@ -107,7 +126,12 @@ export function PartnerGate({ children }: { children: ReactNode }) {
                 ? null
                 : new URLSearchParams(window.location.search).get('phone')
             }
-            onDone={() => void profile.reload()}
+            onDone={() => {
+              // They chose this number themselves: drop the invite's ?phone= or the check
+              // above would log them straight out again.
+              window.history.replaceState(null, '', window.location.pathname);
+              void profile.reload();
+            }}
           />
         </Card>
         <Hotline audience="partner" className="mt-4" />
@@ -123,6 +147,7 @@ export function PartnerGate({ children }: { children: ReactNode }) {
         >
           {errorText(profile.error)}
         </Alert>
+        <SwitchAccount className="mt-4" />
       </Centered>
     ) : (
       <LoadingBlock />
@@ -162,6 +187,7 @@ export function PartnerGate({ children }: { children: ReactNode }) {
             ) : null}
           </div>
         </Card>
+        <SwitchAccount className="mt-4" />
         <Hotline audience="partner" className="mt-4" />
       </Centered>
     );

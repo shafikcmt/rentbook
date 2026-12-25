@@ -9,7 +9,7 @@ import { PartnerGate } from './partner-context';
 export function PartnerShell({ title, children }: { title?: string; children: ReactNode }) {
   const t = useTranslations('partner');
   const tr = useTranslations('reports');
-  const nav = [
+  const items = [
     { label: t('home'), href: '/', icon: House },
     { label: t('trips'), href: '/trips', icon: Route },
     { label: tr('title'), href: '/earnings', icon: BarChart3 },
@@ -19,7 +19,7 @@ export function PartnerShell({ title, children }: { title?: string; children: Re
   ];
   return (
     <PartnerGate>
-      <AppShell title={title ?? t('title')} nav={nav}>
+      <AppShell title={title ?? t('title')} nav={[{ items }]}>
         {children}
       </AppShell>
     </PartnerGate>

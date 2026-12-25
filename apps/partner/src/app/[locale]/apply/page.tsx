@@ -20,7 +20,7 @@ import {
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LocaleSwitcher } from '@/components/locale-switcher';
-import { PartnerGate, useProfile } from '@/components/partner-context';
+import { LogOutLink, PartnerGate, useProfile } from '@/components/partner-context';
 import {
   emptyVehicle,
   VehicleForm,
@@ -652,7 +652,10 @@ export default function ApplyPage() {
             </span>
             {t('partner.title')}
           </div>
-          <LocaleSwitcher />
+          <div className="flex items-center gap-1">
+            <LogOutLink />
+            <LocaleSwitcher />
+          </div>
         </header>
         <div className="mx-auto max-w-xl px-4 pb-6">
           <ApplyWizard />

@@ -22,29 +22,49 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { AppShell } from './app-shell';
+import { AppShell, type NavGroup } from './app-shell';
 import { LocaleSwitcher } from './locale-switcher';
 
 export function AdminShell({ title, children }: { title?: string; children: ReactNode }) {
   const t = useTranslations();
   const { me, loading, signOut } = useAuth();
-  const nav = [
-    { label: t('admin.dashboard'), href: '/', icon: LayoutDashboard },
-    { label: t('admin.trips'), href: '/trips', icon: Route },
-    { label: t('ops.safety'), href: '/safety', icon: Siren },
-    { label: t('admin.approvals'), href: '/approvals', icon: ShieldCheck },
-    { label: t('ops.analytics'), href: '/analytics', icon: BarChart3 },
-    { label: t('admin.wallets'), href: '/wallets', icon: Wallet },
-    { label: t('ops.payouts'), href: '/payouts', icon: BanknoteArrowUp },
-    { label: t('ops.businesses'), href: '/businesses', icon: Building2 },
-    { label: t('admin.leads'), href: '/leads', icon: PhoneCall },
-    { label: t('sms.nav'), href: '/sms', icon: MessageSquareText },
-    { label: t('mapApi.nav'), href: '/map', icon: MapPin },
-    { label: t('admin.support'), href: '/support', icon: LifeBuoy },
-    { label: t('admin.fares'), href: '/fares', icon: Banknote },
-    { label: t('ops.routes'), href: '/routes', icon: MapPinned },
-    { label: t('admin.partners'), href: '/partners', icon: Users },
-    { label: t('admin.settings'), href: '/settings', icon: Settings },
+  const nav: NavGroup[] = [
+    {
+      title: t('admin.navDaily'),
+      items: [
+        { label: t('admin.dashboard'), href: '/', icon: LayoutDashboard },
+        { label: t('admin.trips'), href: '/trips', icon: Route },
+        { label: t('admin.approvals'), href: '/approvals', icon: ShieldCheck },
+        { label: t('ops.safety'), href: '/safety', icon: Siren },
+        { label: t('admin.support'), href: '/support', icon: LifeBuoy },
+      ],
+    },
+    {
+      title: t('admin.navPeople'),
+      items: [
+        { label: t('admin.partners'), href: '/partners', icon: Users },
+        { label: t('ops.businesses'), href: '/businesses', icon: Building2 },
+        { label: t('admin.leads'), href: '/leads', icon: PhoneCall },
+      ],
+    },
+    {
+      title: t('admin.navMoney'),
+      items: [
+        { label: t('admin.wallets'), href: '/wallets', icon: Wallet },
+        { label: t('ops.payouts'), href: '/payouts', icon: BanknoteArrowUp },
+        { label: t('admin.fares'), href: '/fares', icon: Banknote },
+        { label: t('ops.routes'), href: '/routes', icon: MapPinned },
+      ],
+    },
+    {
+      title: t('admin.navSetup'),
+      items: [
+        { label: t('ops.analytics'), href: '/analytics', icon: BarChart3 },
+        { label: t('sms.nav'), href: '/sms', icon: MessageSquareText },
+        { label: t('mapApi.nav'), href: '/map', icon: MapPin },
+        { label: t('admin.settings'), href: '/settings', icon: Settings },
+      ],
+    },
   ];
 
   if (loading) return <LoadingBlock />;

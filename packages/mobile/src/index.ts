@@ -25,7 +25,8 @@ export {
   styles,
 } from './ui';
 export { LoginScreen } from './login';
-export { RequestsMap, TripMap, type Point, type RequestPin } from './map';
+export { Hotline } from './hotline';
+export { PinMap, RequestsMap, TripMap, type Point, type RequestPin } from './map';
 export { registerForPush, unregisterPush, onNotificationTap } from './push';
 export { StarInput, RatingText } from './stars';
 export { SupportCenter } from './support';

@@ -83,6 +83,8 @@ const SECTIONS: Array<{
       { key: 'referral_discount', placeholder: '5000' },
       { key: 'default_negative_limit', placeholder: '100000' },
       { key: 'long_trip_km', placeholder: '60' },
+      { key: 'driver_fixed_km', placeholder: '30' },
+      { key: 'driver_bid_km', placeholder: '500' },
     ],
   },
 ];

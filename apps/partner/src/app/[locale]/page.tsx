@@ -1,7 +1,7 @@
 'use client';
 
 import { ACTIVE_TRIP_STATUSES, awayKm, type TripDto } from '@rentbook/types';
-import { Alert, Button, Card, EmptyState, LoadingBlock, Segmented, StatCard } from '@rentbook/ui';
+import { Alert, Button, Card, LoadingBlock, Segmented, StatCard } from '@rentbook/ui';
 import {
   api,
   money,
@@ -12,7 +12,7 @@ import {
   useErrorText,
   type RequestPin,
 } from '@rentbook/ui/client';
-import { Banknote, Inbox, List, Map as MapIcon, Power, Radio, Route, Wallet } from 'lucide-react';
+import { Banknote, List, Map as MapIcon, Power, Radio, Route, Wallet } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 import { useLiveLocation } from '@/components/live-location';
@@ -20,6 +20,7 @@ import { useProfile } from '@/components/partner-context';
 import { PartnerShell } from '@/components/partner-shell';
 import { RequestCard } from '@/components/request-card';
 import { TripActions } from '@/components/trip-actions';
+import { WhyEmpty } from '@/components/why-empty';
 import { Link } from '@/i18n/navigation';
 
 function position(): Promise<{ lat: number; lng: number } | null> {
@@ -52,7 +53,7 @@ function Dashboard() {
   const current =
     justAccepted && (!active || active.id === justAccepted.id) ? justAccepted : active;
   const onTrip = !!current && ACTIVE_TRIP_STATUSES.includes(current.status);
-  const gps = useLiveLocation(online, onTrip);
+  const gps = useLiveLocation(online || onTrip, onTrip);
   const sharing = gps.sharing;
 
   // Distance from where I am right now (falls back to the server's last known position).
@@ -76,9 +77,12 @@ function Dashboard() {
     localStorage.setItem('rb.requestsView', v);
   };
   const [selected, setSelected] = useState<string | null>(null);
+  // Far bidding trips would zoom the map out to the whole country, so they stay in the list.
+  const near = useMemo(() => list.filter((trip) => !trip.far), [list]);
+  const far = useMemo(() => list.filter((trip) => trip.far), [list]);
   const pins: RequestPin[] = useMemo(
     () =>
-      list.map((trip) => ({
+      near.map((trip) => ({
         id: trip.id,
         lat: trip.pickupLat,
         lng: trip.pickupLng,
@@ -93,7 +97,7 @@ function Dashboard() {
           .filter(Boolean)
           .join(' · '),
       })),
-    [list, locale, t],
+    [near, locale, t],
   );
   const showCard = (id: string) => {
     setSelected(id);
@@ -101,6 +105,21 @@ function Dashboard() {
       .getElementById(`request-${id}`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
+
+  const card = (trip: TripDto) => (
+    <RequestCard
+      key={trip.id}
+      trip={trip}
+      highlighted={trip.id === selected}
+      onFocus={() => setSelected(trip.id)}
+      onAccepted={(accepted) => {
+        setJustAccepted(accepted);
+        void trips.reload();
+        void requests.reload();
+      }}
+      onChanged={() => void requests.reload()}
+    />
+  );
 
   const sendLocation = useCallback(async (isOnline: boolean) => {
     const pos = await position();
@@ -158,7 +177,7 @@ function Dashboard() {
       </Card>
       {toggle.error ? <Alert variant="danger">{errorText(toggle.error)}</Alert> : null}
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className={`grid gap-3 ${p.fleetOwner ? 'grid-cols-2' : 'grid-cols-3'}`}>
         <StatCard
           label={t('partner.todayTrips')}
           value={number(p.today.trips, locale)}
@@ -194,6 +213,7 @@ function Dashboard() {
           </div>
           <TripActions
             trip={current}
+            me={gps.position}
             onChange={(trip) => {
               setJustAccepted(trip);
               void trips.reload();
@@ -253,25 +273,19 @@ function Dashboard() {
             <LoadingBlock />
           ) : requests.error ? (
             <Alert variant="danger">{errorText(requests.error)}</Alert>
-          ) : list.length ? (
-            <div className="flex flex-col gap-3">
-              {list.map((trip) => (
-                <RequestCard
-                  key={trip.id}
-                  trip={trip}
-                  highlighted={trip.id === selected}
-                  onFocus={() => setSelected(trip.id)}
-                  onAccepted={(accepted) => {
-                    setJustAccepted(accepted);
-                    void trips.reload();
-                    void requests.reload();
-                  }}
-                  onChanged={() => void requests.reload()}
-                />
-              ))}
-            </div>
           ) : (
-            <EmptyState icon={<Inbox className="size-5" />} title={t('partner.noRequests')} />
+            <div className="flex flex-col gap-3">
+              {near.length ? near.map(card) : <WhyEmpty />}
+              {far.length ? (
+                <>
+                  <div className="mt-3">
+                    <h2 className="font-semibold">{t('partner.farRequests')}</h2>
+                    <p className="text-sm text-muted-foreground">{t('partner.farHint')}</p>
+                  </div>
+                  {far.map(card)}
+                </>
+              ) : null}
+            </div>
           )}
         </section>
       ) : null}

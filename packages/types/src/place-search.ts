@@ -10,6 +10,7 @@
  * (no network) and the API uses the same rules before asking Barikoi.
  */
 import { DISTRICTS, type District } from './places.js';
+import { THANA_ROWS, UPAZILA_ROWS } from './upazilas.js';
 
 export interface KnownPlace {
   /** Stable id, e.g. "mirpur-10" or "d:tangail" */
@@ -25,6 +26,7 @@ export interface KnownPlace {
   /** Bigger = shown first when matches are equally good (0-10) */
   weight?: number;
   isDistrict?: boolean;
+  isUpazila?: boolean;
 }
 
 export interface PlaceMatch {
@@ -71,6 +73,8 @@ const DHAKA: P[] = [
   ['shyamoli', 'Shyamoli', 'শ্যামলী', 23.7745, 90.3655, 'shamoli'],
   ['agargaon', 'Agargaon', 'আগারগাঁও', 23.7781, 90.38],
   ['gabtoli', 'Gabtoli Bus Terminal', 'গাবতলী বাস টার্মিনাল', 23.7837, 90.344, 'gabtali|গাবতলী'],
+  ['hemayetpur', 'Hemayetpur, Savar', 'হেমায়েতপুর, সাভার', 23.7936, 90.2706, 'hemayetpur|হেমায়েতপুর'],
+  ['baipail', 'Baipail', 'বাইপাইল', 23.9447, 90.2707],
   ['savar', 'Savar', 'সাভার', 23.8583, 90.2667],
   ['ashulia', 'Ashulia', 'আশুলিয়া', 23.893, 90.327],
   ['tongi', 'Tongi', 'টঙ্গী', 23.891, 90.402],
@@ -99,6 +103,32 @@ const DHAKA: P[] = [
   ],
   ['kamalapur', 'Kamalapur Railway Station', 'কমলাপুর রেলস্টেশন', 23.732, 90.426, 'kamalapur|কমলাপুর'],
   ['khilgaon', 'Khilgaon', 'খিলগাঁও', 23.751, 90.429],
+  ['niketon', 'Niketon', 'নিকেতন', 23.7737, 90.4103],
+  ['vatara', 'Vatara', 'ভাটারা', 23.7985, 90.4265],
+  ['shewrapara', 'Shewrapara', 'শেওড়াপাড়া', 23.7903, 90.3756, 'sheorapara'],
+  ['kazipara', 'Kazipara', 'কাজীপাড়া', 23.7972, 90.3727],
+  ['nikunja', 'Nikunja', 'নিকুঞ্জ', 23.8287, 90.417],
+  ['kakrail', 'Kakrail', 'কাকরাইল', 23.738, 90.4087],
+  ['mohakhali-dohs', 'Mohakhali DOHS', 'মহাখালী ডিওএইচএস', 23.7826, 90.395],
+  ['mirpur-dohs', 'Mirpur DOHS', 'মিরপুর ডিওএইচএস', 23.8376, 90.3695],
+  ['mirpur-6', 'Mirpur 6', 'মিরপুর ৬', 23.813, 90.362],
+  ['mirpur-14', 'Mirpur 14', 'মিরপুর ১৪', 23.799, 90.385],
+  ['rupnagar', 'Rupnagar', 'রূপনগর', 23.818, 90.354],
+  ['rayer-bazar', 'Rayer Bazar', 'রায়ের বাজার', 23.7527, 90.36, 'রায়েরবাজার'],
+  ['elephant-road', 'Elephant Road', 'এলিফ্যান্ট রোড', 23.7395, 90.3865],
+  ['lalmatia', 'Lalmatia', 'লালমাটিয়া', 23.7551, 90.369],
+  ['banglamotor', 'Banglamotor', 'বাংলামটর', 23.7461, 90.394, 'bangla motor'],
+  ['shantinagar', 'Shantinagar', 'শান্তিনগর', 23.738, 90.414],
+  ['mouchak', 'Mouchak', 'মৌচাক', 23.7457, 90.4123],
+  ['jurain', 'Jurain', 'জুরাইন', 23.689, 90.444],
+  ['jigatola', 'Jigatola', 'ঝিগাতলা', 23.7392, 90.3755, 'zigatola|জিগাতলা'],
+  ['basabo', 'Basabo', 'বাসাবো', 23.742, 90.43, 'bashabo'],
+  ['hatirpool', 'Hatirpool', 'হাতিরপুল', 23.7425, 90.392],
+  ['panthapath', 'Panthapath', 'পান্থপথ', 23.7513, 90.387],
+  ['green-road', 'Green Road', 'গ্রিন রোড', 23.748, 90.386],
+  ['bailey-road', 'Bailey Road', 'বেইলি রোড', 23.7415, 90.4085, 'baily road'],
+  ['postogola', 'Postogola', 'পোস্তগোলা', 23.6885, 90.4265],
+  ['chawkbazar', 'Chawkbazar', 'চকবাজার', 23.7165, 90.396, 'chawk bazar'],
   ['keraniganj', 'Keraniganj', 'কেরানীগঞ্জ', 23.698, 90.345],
 ];
 
@@ -213,8 +243,8 @@ function districtPlace(d: District): KnownPlace {
   };
 }
 
-/** Every place the offline search knows: 64 districts + popular areas and terminals. */
-export const KNOWN_PLACES: KnownPlace[] = [
+/** Hand-picked places: 64 districts + popular areas and terminals. */
+const MAIN_PLACES: KnownPlace[] = [
   ...DISTRICTS.map(districtPlace),
   ...DHAKA.map(([id, name, nameBn, lat, lng, aliases]) => ({
     id,
@@ -237,6 +267,47 @@ export const KNOWN_PLACES: KnownPlace[] = [
     weight: 4,
   })),
 ];
+
+/** Rows of `upazilas.ts`, without places the hand-picked list already has. */
+function areaRows(rows: string, kind: 'u' | 't'): KnownPlace[] {
+  const have = new Set(
+    MAIN_PLACES.filter((p) => !p.isDistrict).map((p) => `${p.district}|${p.name.toLowerCase()}`),
+  );
+  return rows
+    .trim()
+    .split('\n')
+    .map((row) => {
+      const [district, name, nameBn, lat, lng] = row.split('|') as [
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
+      return {
+        id: `${kind}:${district}:${name.toLowerCase().replace(/[^a-z]+/g, '-')}`,
+        name,
+        nameBn,
+        district,
+        lat: Number(lat),
+        lng: Number(lng),
+        weight: kind === 't' ? 4 : 2,
+        ...(kind === 'u' ? { isUpazila: true } : {}),
+      };
+    })
+    .filter((p) => !have.has(`${p.district}|${p.name.toLowerCase()}`));
+}
+
+/** Every place the offline search knows: districts, busy areas, city thanas and upazilas. */
+export const KNOWN_PLACES: KnownPlace[] = [
+  ...MAIN_PLACES,
+  ...areaRows(THANA_ROWS, 't'),
+  ...areaRows(UPAZILA_ROWS, 'u'),
+];
+
+const DISTRICT_PLACES = new Map(
+  KNOWN_PLACES.filter((p) => p.isDistrict).map((p) => [p.district, p]),
+);
 
 // ---------------------------------------------------------------------------
 // Normalising text so different spellings meet
@@ -362,7 +433,11 @@ const laterWordStarts = (hay: string, needle: string) => hay.includes(` ${needle
 const hasWords = (hay: string, needle: string) => ` ${hay} `.includes(` ${needle} `);
 
 /** How well a query matches one name (0 = not at all). */
-function scoreVariant(q: Variant, v: Variant): { score: number; fuzzy: boolean } {
+function scoreVariant(
+  q: Variant,
+  v: Variant,
+  allowTypos: boolean,
+): { score: number; fuzzy: boolean } {
   const len = [...q.raw].length;
   if (v.raw === q.raw) return { score: 100, fuzzy: false };
   if (v.raw.startsWith(q.raw)) return { score: 92, fuzzy: false };
@@ -374,6 +449,7 @@ function scoreVariant(q: Variant, v: Variant): { score: number; fuzzy: boolean }
     return { score: 62, fuzzy: false };
   if (len < 3) return { score: 0, fuzzy: false };
   if (q.folded.length >= 3 && v.folded.includes(q.folded)) return { score: 55, fuzzy: false };
+  if (!allowTypos) return { score: 0, fuzzy: false };
   if (q.skel.length >= 3 && /^[a-z0-9 ]+$/.test(q.skel) && v.skel.startsWith(q.skel))
     return { score: 50, fuzzy: true };
   // One or two wrong letters, compared with the same length of the name.
@@ -392,25 +468,36 @@ function scoreVariant(q: Variant, v: Variant): { score: number; fuzzy: boolean }
  * Best known places for what the person typed, best first.
  * One letter is enough ("ঢ" → ঢাকা). Results with `fuzzy` were found by forgiving a typo.
  */
-export function searchKnownPlaces(query: string, limit = 8): PlaceMatch[] {
+export function searchKnownPlaces(
+  query: string,
+  limit = 8,
+  places: KnownPlace[] = KNOWN_PLACES,
+  typos = true,
+): PlaceMatch[] {
   const raw = basicNormalize(query);
   if (!raw) return [];
   const folded = foldSpelling(raw);
   const q: Variant = { raw, folded, skel: skeleton(folded) };
-  const out: PlaceMatch[] = [];
-  for (const place of KNOWN_PLACES) {
-    let best = { score: 0, fuzzy: false };
-    for (const v of variantsOf(place)) {
-      const s = scoreVariant(q, v);
-      if (s.score > best.score) best = s;
+  const find = (allowTypos: boolean) => {
+    const out: PlaceMatch[] = [];
+    for (const place of places) {
+      let best = { score: 0, fuzzy: false };
+      for (const v of variantsOf(place)) {
+        const s = scoreVariant(q, v, allowTypos);
+        if (s.score > best.score) best = s;
+      }
+      // "মিরপুর" means Dhaka's Mirpur to most people, not Kushtia's: an upazila must not jump
+      // over the busy areas, neither by its exact name nor as a typo guess.
+      if (place.isUpazila)
+        best = { ...best, score: best.fuzzy ? best.score - 15 : Math.min(best.score, 92) };
+      if (best.score > 0)
+        out.push({ place, score: best.score + (place.weight ?? 0) * 0.5, fuzzy: best.fuzzy });
     }
-    if (best.score > 0)
-      out.push({ place, score: best.score + (place.weight ?? 0) * 0.5, fuzzy: best.fuzzy });
-  }
-  out.sort((a, b) => b.score - a.score);
-  // Once something clearly matches, typo guesses are only noise.
-  const clear = out.some((m) => !m.fuzzy && m.score >= 75);
-  return (clear ? out.filter((m) => !m.fuzzy) : out).slice(0, limit);
+    return out.sort((a, b) => b.score - a.score);
+  };
+  // Typo matching is slow and only noise once something clearly matches, so it runs last.
+  const sure = find(false);
+  return (!typos || sure.some((m) => m.score >= 75) ? sure : find(true)).slice(0, limit);
 }
 
 /**
@@ -435,39 +522,49 @@ function kmBetween(a: { lat: number; lng: number }, b: { lat: number; lng: numbe
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+function nearestOf(
+  point: { lat: number; lng: number },
+  fits: (p: KnownPlace) => boolean,
+): { place: KnownPlace; km: number } {
+  let place = KNOWN_PLACES[0]!;
+  let km = Infinity;
+  for (const p of KNOWN_PLACES) {
+    if (!fits(p)) continue;
+    const d = kmBetween(point, p);
+    if (d < km) {
+      km = d;
+      place = p;
+    }
+  }
+  return { place, km };
+}
+
+/**
+ * The district a point is in, from the nearest known area or upazila. District towns alone
+ * are not enough: Uttara is closer to Gazipur town than to the middle of Dhaka.
+ */
+export function districtAt(point: { lat: number; lng: number }): District {
+  const slug = nearestOf(point, () => true).place.district;
+  return DISTRICTS.find((d) => d.slug === slug)!;
+}
+
 /**
  * A readable name for a GPS point without any API: the nearest known area within ~4 km
- * ("মিরপুর ১০, ঢাকা"), otherwise the district ("টাঙ্গাইল").
+ * ("মিরপুর ১০, ঢাকা"), then the nearest upazila ("ধামরাই, ঢাকা"), otherwise the district.
  */
 export function describePoint(
   point: { lat: number; lng: number },
   locale: 'bn' | 'en' = 'bn',
 ): { label: string; place: KnownPlace; near: boolean } {
-  let best: KnownPlace | null = null;
-  let bestKm = Infinity;
-  for (const p of KNOWN_PLACES) {
-    if (p.isDistrict) continue;
-    const km = kmBetween(point, p);
-    if (km < bestKm) {
-      bestKm = km;
-      best = p;
-    }
-  }
-  let district: KnownPlace = KNOWN_PLACES[0]!;
-  let dKm = Infinity;
-  for (const p of KNOWN_PLACES) {
-    if (!p.isDistrict) continue;
-    const km = kmBetween(point, p);
-    if (km < dKm) {
-      dKm = km;
-      district = p;
-    }
-  }
   const name = (p: KnownPlace) => (locale === 'en' ? p.name : p.nameBn);
-  if (best && bestKm <= 4) {
-    const d = KNOWN_PLACES.find((p) => p.isDistrict && p.district === best.district) ?? district;
-    return { label: `${name(best)}, ${name(d)}`, place: best, near: true };
-  }
+  const full = (p: KnownPlace) => `${name(p)}, ${name(DISTRICT_PLACES.get(p.district)!)}`;
+  const area = nearestOf(point, (p) => !p.isDistrict && !p.isUpazila);
+  if (area.km <= 4) return { label: full(area.place), place: area.place, near: true };
+  const upazila = nearestOf(point, (p) => !!p.isUpazila);
+  // "টাঙ্গাইল সদর" is just "টাঙ্গাইল" to everyone.
+  if (upazila.km <= 20 && !/ Sadar$/.test(upazila.place.name))
+    return { label: full(upazila.place), place: upazila.place, near: false };
+  const district = DISTRICT_PLACES.get(upazila.place.district)!;
   return { label: name(district), place: district, near: false };
 }
 
@@ -511,11 +608,13 @@ export function suggestPlaces(
 }
 
 function toSuggestion(p: KnownPlace, locale: 'bn' | 'en', fuzzy = false): PlaceSuggestion {
-  const d = KNOWN_PLACES.find((x) => x.isDistrict && x.district === p.district);
+  const d = DISTRICT_PLACES.get(p.district);
   const dName = d ? (locale === 'en' ? d.name : d.nameBn) : '';
+  const name = locale === 'en' ? p.name : p.nameBn;
   return {
     id: `k:${p.id}`,
-    label: locale === 'en' ? p.name : p.nameBn,
+    // Many upazilas share a name, so the saved address always says which district.
+    label: p.isUpazila ? `${name}, ${dName}` : name,
     secondary: p.isDistrict
       ? locale === 'en'
         ? `${p.name} district`
@@ -528,6 +627,40 @@ function toSuggestion(p: KnownPlace, locale: 'bn' | 'en', fuzzy = false): PlaceS
 }
 
 const POPULAR_IDS = ['d:dhaka', 'mirpur-10', 'uttara', 'airport-dhaka', 'd:chattogram', 'd:sylhet'];
+
+/**
+ * True when our own list already answers the search, so the paid address API is not needed.
+ * Extra detail ("রোড ৫, মিরপুর ১০") or a guess is not an answer.
+ */
+export function isAnsweredOffline(query: string): boolean {
+  const top = searchKnownPlaces(query, 1)[0];
+  return !!top && !top.fuzzy && top.score >= 70;
+}
+
+/** Dragged further than this, the pin is somewhere else and the old address text is wrong. */
+export const PIN_MOVE_KEEPS_ADDRESS_KM = 3;
+
+/** The place after the customer drags its pin: same address nearby, a new area name far away. */
+export function movePin<T extends { address: string; lat: number; lng: number }>(
+  place: T,
+  to: { lat: number; lng: number },
+  locale: 'bn' | 'en' = 'bn',
+): T {
+  const address =
+    kmBetween(place, to) <= PIN_MOVE_KEEPS_ADDRESS_KM
+      ? place.address
+      : describePoint(to, locale).label;
+  return { ...place, address, lat: to.lat, lng: to.lng };
+}
+
+/**
+ * Typing after picking: adding house or road details keeps the pin, any other change drops it
+ * so the old pin is never used for a new address.
+ */
+export function editKeepsPin(pickedLabel: string, text: string): boolean {
+  const picked = basicNormalize(pickedLabel);
+  return !!picked && ` ${basicNormalize(text)} `.includes(` ${picked} `);
+}
 
 /** A few one-tap places shown before the person types anything. */
 export function popularPlaces(locale: 'bn' | 'en' = 'bn'): PlaceSuggestion[] {

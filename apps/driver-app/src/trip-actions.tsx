@@ -8,6 +8,8 @@ import {
   Input,
   Muted,
   RatingText,
+  TripMap,
+  type Point,
   Sheet,
   SosButton,
   StarInput,
@@ -18,7 +20,14 @@ import {
   useI18n,
   vehicleEmoji,
 } from '@rentbook/mobile';
-import { CHAT_OPEN_STATUSES, type TripDto, type TripStatus } from '@rentbook/types';
+import {
+  ACTIVE_TRIP_STATUSES,
+  CHAT_OPEN_STATUSES,
+  driverProgress,
+  travelTimeText,
+  type TripDto,
+  type TripStatus,
+} from '@rentbook/types';
 import { useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 
@@ -33,9 +42,12 @@ function openMaps(lat: number, lng: number) {
 /** The driver's current trip with one big "next step" button. */
 export function TripActions({
   trip,
+  me,
   onChange,
 }: {
   trip: TripDto;
+  /** This phone's position right now */
+  me?: Point | null;
   onChange: (t: TripDto | null) => void;
 }) {
   const { m, f, money, num, dateTime } = useI18n();
@@ -47,6 +59,9 @@ export function TripActions({
   const [waited, setWaited] = useState(String(trip.waitHours ? trip.waitHours * 60 : 0));
   const [stars, setStars] = useState(0);
   const [rated, setRated] = useState(false);
+  const started = trip.status === 'IN_PROGRESS' || trip.status === 'WAITING';
+  const here = me ?? trip.driverLocation ?? null;
+  const away = driverProgress({ ...trip, driverLocation: here });
   const isRound = trip.type === 'ROUND_TRIP';
   const total = (trip.finalFare ?? 0) + trip.waitingCharge;
   const collect = total - Math.min(trip.discount, total);
@@ -90,6 +105,30 @@ export function TripActions({
           {isRound ? <Muted style={{ fontSize: 12 }}>{m.trip.roundTrip}</Muted> : null}
         </View>
       </View>
+      {ACTIVE_TRIP_STATUSES.includes(trip.status) ? (
+        <View style={{ gap: 6 }}>
+          <TripMap
+            key={`${trip.id}:${started}`}
+            pickup={{ lat: trip.pickupLat, lng: trip.pickupLng }}
+            drop={{ lat: trip.dropLat, lng: trip.dropLng }}
+            driver={here}
+            toDrop={started}
+            labels={{
+              pickup: started ? m.trip.pickupPin : m.trip.customerHere,
+              drop: m.trip.dropPin,
+              driver: m.trip.youHere,
+            }}
+          />
+          <Text style={{ fontWeight: '700', color: colors.text }}>
+            {away
+              ? f(away.to === 'pickup' ? m.trip.awayPickup : m.trip.awayDrop, {
+                  km: num(away.km),
+                  time: travelTimeText(away.minutes, m.common, num),
+                })
+              : m.trip.turnOnGps}
+          </Text>
+        </View>
+      ) : null}
       <Text style={{ fontSize: 15 }}>📍 {trip.pickupAddress}</Text>
       <Text style={{ fontSize: 15 }}>🏁 {trip.dropAddress}</Text>
       <Muted style={{ fontSize: 12 }}>

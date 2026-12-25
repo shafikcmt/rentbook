@@ -90,6 +90,51 @@ export interface PlaceDto {
   lng: number;
   /** Found by forgiving a spelling mistake: shown as "did you mean …?" */
   fuzzy?: boolean;
+  /** Only the upazila is known: ask the customer to move the pin */
+  approx?: boolean;
+}
+
+/** Barikoi calls: address search, "my location", and the admin's test button. */
+export type MapApiKind = 'search' | 'reverse' | 'test';
+
+/** Admin → Map: the Barikoi key and this month's calls against the free limit. */
+export interface MapApiViewDto {
+  enabled: boolean;
+  /** Last 4 letters of the saved key */
+  keyHint: string | null;
+  keyUnreadable: boolean;
+  /** Where the key in use comes from; `off` = only our own free list answers */
+  active: 'admin' | 'env' | 'off';
+  monthlyLimit: number;
+  month: string;
+  used: number;
+  left: number;
+  failed: number;
+  today: number;
+  lastError: string | null;
+  byKind: Array<{ kind: MapApiKind; calls: number }>;
+  days: Array<{ date: string; calls: number }>;
+}
+
+export interface MapApiTestDto {
+  ok: boolean;
+  /** Addresses found for the sample search */
+  found: number;
+  error: string | null;
+}
+
+/** Partner request feed: why bookings do or don't show for me. */
+export interface RequestFeedInfoDto {
+  vehicleType: VehicleType;
+  registrationNumber: string;
+  /** Where the vehicle is for matching; null = never shared a location */
+  location: LatLngAt | null;
+  fixedKm: number;
+  biddingKm: number;
+  /** Open bookings for my vehicle type that are outside those distances */
+  tooFar: number;
+  /** Open bookings that need another vehicle type */
+  otherTypes: number;
 }
 
 export interface QuoteDto {
@@ -241,6 +286,8 @@ export interface TripDto {
   shared?: boolean;
   /** Partner request feed: the customer picked my vehicle on the map */
   requestedYou?: boolean;
+  /** Partner request feed: a bidding trip outside the fixed-fare distance */
+  far?: boolean;
   /** Partner request feed: how far the pickup is from me (km) */
   awayKm?: number | null;
 }

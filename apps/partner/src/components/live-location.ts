@@ -19,15 +19,19 @@ export function useLiveLocation(online: boolean, onTrip: boolean) {
     if (!online || !navigator.geolocation) return;
     const gap = onTrip ? TRIP_GAP_MS : IDLE_GAP_MS;
     let last = 0;
+    let latest: MapPoint | null = null;
+    const send = () => {
+      if (!latest) return;
+      last = Date.now();
+      void api('/partner/location', { body: latest }).catch(() => undefined);
+    };
     const id = navigator.geolocation.watchPosition(
       (p) => {
         const here = { lat: p.coords.latitude, lng: p.coords.longitude };
+        latest = here;
         setPosition(here);
         setDenied(false);
-        const now = Date.now();
-        if (now - last < gap) return;
-        last = now;
-        void api('/partner/location', { body: here }).catch(() => undefined);
+        if (Date.now() - last >= gap) send();
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
@@ -37,7 +41,12 @@ export function useLiveLocation(online: boolean, onTrip: boolean) {
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 },
     );
-    return () => navigator.geolocation.clearWatch(id);
+    // GPS stays quiet while the car stands still; the customer should still see a fresh time.
+    const beat = window.setInterval(send, gap);
+    return () => {
+      window.clearInterval(beat);
+      navigator.geolocation.clearWatch(id);
+    };
   }, [online, onTrip]);
   return {
     position: online ? position : null,

@@ -7,6 +7,8 @@ export { LoginForm } from './login-form';
 export { FileUpload, MultiUpload } from './file-upload';
 export { TripStatusBadge } from './status';
 export { LiveMap, type MapPoint } from './live-map';
+export { Hotline } from './hotline';
+export { PinMap } from './pin-map';
 export { RequestsMap, type RequestPin } from './requests-map';
 export { RatingBadge, StarInput } from './stars';
 export { SupportCenter, TicketMessages, TicketStatusBadge } from './support';

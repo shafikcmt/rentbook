@@ -250,7 +250,7 @@ export function SupportCenter({
           <Button asChild size="lg" variant="outline">
             <a href={`tel:${localPhone(supportPhone)}`}>
               <Phone />
-              {t('callInstead')}
+              {t('callInstead')}: {localPhone(supportPhone)}
             </a>
           </Button>
         ) : null}

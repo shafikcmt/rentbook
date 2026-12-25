@@ -1,6 +1,7 @@
 import { Banner, Button, Loading, Screen, useApi, useErrorText, useI18n } from '@rentbook/mobile';
-import type { TripDto } from '@rentbook/types';
+import { ACTIVE_TRIP_STATUSES, type TripDto } from '@rentbook/types';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useMyPosition } from '@/location';
 import { TripActions } from '@/trip-actions';
 
 export default function TripScreen() {
@@ -11,6 +12,7 @@ export default function TripScreen() {
   const { data, error, loading, setData } = useApi<TripDto>(`/partner/trips/${id}`, {
     interval: 10_000,
   });
+  const here = useMyPosition(!!data && ACTIVE_TRIP_STATUSES.includes(data.status));
   return (
     <Screen>
       <Button
@@ -22,7 +24,11 @@ export default function TripScreen() {
       {loading ? <Loading /> : null}
       {error ? <Banner tone="danger">{errorText(error)}</Banner> : null}
       {data ? (
-        <TripActions trip={data} onChange={(t) => (t ? setData(t) : router.replace('/'))} />
+        <TripActions
+          trip={data}
+          me={here}
+          onChange={(t) => (t ? setData(t) : router.replace('/'))}
+        />
       ) : null}
     </Screen>
   );

@@ -4,7 +4,6 @@ import {
   Button,
   Card,
   colors,
-  Empty,
   Loading,
   Muted,
   RequestsMap,
@@ -25,6 +24,7 @@ import { currentPosition, useLiveLocation, useMyPosition } from '@/location';
 import { useProfile } from '@/profile';
 import { RequestCard } from '@/request-card';
 import { TripActions } from '@/trip-actions';
+import { WhyEmpty } from '@/why-empty';
 
 function Stat({ label, value, danger }: { label: string; value: string; danger?: boolean }) {
   return (
@@ -56,14 +56,14 @@ export default function HomeScreen() {
   const active = trips.data?.find((x) => ACTIVE_TRIP_STATUSES.includes(x.status)) ?? null;
   const current = justChanged && (!active || active.id === justChanged.id) ? justChanged : active;
   const onTrip = !!current && ACTIVE_TRIP_STATUSES.includes(current.status);
-  const location = useLiveLocation(online, onTrip, {
+  const location = useLiveLocation(online || onTrip, onTrip, {
     title: m.driver.bgNotifTitle,
     body: m.driver.bgNotifBody,
   });
   const sharing = location.mode !== 'off';
 
   // Bookings map: where I am now, and how far each pickup is from here.
-  const here = useMyPosition(online && !blocked);
+  const here = useMyPosition((online && !blocked) || onTrip);
   const list = useMemo(
     () =>
       (requests.data ?? []).map((trip) =>
@@ -80,9 +80,12 @@ export default function HomeScreen() {
     });
   }, []);
   const [selected, setSelected] = useState<string | null>(null);
+  // Far bidding trips would zoom the map out to the whole country, so they stay in the list.
+  const near = useMemo(() => list.filter((trip) => !trip.far), [list]);
+  const far = useMemo(() => list.filter((trip) => trip.far), [list]);
   const pins: RequestPin[] = useMemo(
     () =>
-      list.map((trip) => ({
+      near.map((trip) => ({
         id: trip.id,
         lat: trip.pickupLat,
         lng: trip.pickupLng,
@@ -96,12 +99,26 @@ export default function HomeScreen() {
           .filter(Boolean)
           .join(' · '),
       })),
-    [list, m, f, money, num],
+    [near, m, f, money, num],
   );
   // The booking picked on the map comes first in the list, right under the map.
   const ordered = selected
-    ? [...list.filter((x) => x.id === selected), ...list.filter((x) => x.id !== selected)]
-    : list;
+    ? [...near.filter((x) => x.id === selected), ...near.filter((x) => x.id !== selected)]
+    : near;
+
+  const card = (trip: TripDto) => (
+    <RequestCard
+      key={trip.id}
+      trip={trip}
+      highlighted={trip.id === selected}
+      onAccepted={(t) => {
+        setJustChanged(t);
+        void trips.reload();
+        void requests.reload();
+      }}
+      onChanged={() => void requests.reload()}
+    />
+  );
 
   const goOnline = async (next: boolean) => {
     const ok = await toggle.run(async () => {
@@ -208,6 +225,7 @@ export default function HomeScreen() {
           </View>
           <TripActions
             trip={current}
+            me={here}
             onChange={(t) => {
               setJustChanged(t);
               void trips.reload();
@@ -247,22 +265,15 @@ export default function HomeScreen() {
           ) : null}
           {requests.loading ? <Loading /> : null}
           {requests.error ? <Banner tone="danger">{errorText(requests.error)}</Banner> : null}
-          {requests.data && !requests.data.length ? (
-            <Empty icon="📭" title={m.partner.noRequests} />
+          {requests.data && !near.length ? <WhyEmpty /> : null}
+          {ordered.map(card)}
+          {far.length ? (
+            <View style={{ gap: 2, marginTop: 8 }}>
+              <Text style={{ fontSize: 17, fontWeight: '700' }}>{m.partner.farRequests}</Text>
+              <Muted>{m.partner.farHint}</Muted>
+            </View>
           ) : null}
-          {ordered.map((trip) => (
-            <RequestCard
-              key={trip.id}
-              trip={trip}
-              highlighted={trip.id === selected}
-              onAccepted={(t) => {
-                setJustChanged(t);
-                void trips.reload();
-                void requests.reload();
-              }}
-              onChanged={() => void requests.reload()}
-            />
-          ))}
+          {far.map(card)}
         </View>
       ) : null}
     </Screen>

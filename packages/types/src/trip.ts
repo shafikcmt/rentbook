@@ -213,3 +213,13 @@ export function isReminderDue(scheduledAt: Date, now: Date = new Date()): boolea
   const diff = scheduledAt.getTime() - now.getTime();
   return diff > 0 && diff <= REMINDER_MINUTES * 60_000;
 }
+
+/** What a bid means to the driver who sent it. */
+export type BidOutcome = 'WAITING' | 'WON' | 'LOST' | 'WITHDRAWN' | 'TRIP_CANCELLED';
+
+export function bidOutcome(bidStatus: string, tripStatus: string): BidOutcome {
+  if (bidStatus === 'WITHDRAWN') return 'WITHDRAWN';
+  if (tripStatus === 'CANCELLED') return 'TRIP_CANCELLED';
+  if (bidStatus === 'ACCEPTED') return 'WON';
+  return bidStatus === 'PENDING' && tripStatus === 'BIDDING' ? 'WAITING' : 'LOST';
+}

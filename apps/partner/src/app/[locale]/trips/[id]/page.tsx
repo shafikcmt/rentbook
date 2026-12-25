@@ -1,11 +1,12 @@
 'use client';
 
-import type { TripDto } from '@rentbook/types';
+import { ACTIVE_TRIP_STATUSES, type TripDto } from '@rentbook/types';
 import { Alert, LoadingBlock } from '@rentbook/ui';
 import { useApi, useErrorText } from '@rentbook/ui/client';
 import { ArrowLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
+import { useLiveLocation } from '@/components/live-location';
 import { PartnerShell } from '@/components/partner-shell';
 import { TripActions } from '@/components/trip-actions';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -13,11 +14,19 @@ import { Link, useRouter } from '@/i18n/navigation';
 function Detail({ id }: { id: string }) {
   const errorText = useErrorText();
   const router = useRouter();
-  const { data, error, loading, setData } = useApi<TripDto>(`/partner/trips/${id}`);
+  const { data, error, loading, setData } = useApi<TripDto>(`/partner/trips/${id}`, {
+    interval: 10_000,
+  });
+  const active = !!data && ACTIVE_TRIP_STATUSES.includes(data.status);
+  const gps = useLiveLocation(active, active);
   if (loading) return <LoadingBlock />;
   if (error || !data) return <Alert variant="danger">{errorText(error)}</Alert>;
   return (
-    <TripActions trip={data} onChange={(trip) => (trip ? setData(trip) : router.replace('/'))} />
+    <TripActions
+      trip={data}
+      me={gps.position}
+      onChange={(trip) => (trip ? setData(trip) : router.replace('/'))}
+    />
   );
 }
 

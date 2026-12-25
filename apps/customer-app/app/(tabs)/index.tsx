@@ -7,6 +7,7 @@ import {
   Field,
   Input,
   Muted,
+  PinMap,
   radius,
   Row,
   Screen,
@@ -19,6 +20,8 @@ import {
   vehicleEmoji,
 } from '@rentbook/mobile';
 import {
+  describePoint,
+  movePin,
   VehicleType,
   type NearbyDto,
   type NearbyVehicleDto,
@@ -49,7 +52,7 @@ function laterSlots(): Date[] {
 }
 
 export default function BookScreen() {
-  const { m, f, money, num, dateTime } = useI18n();
+  const { m, f, money, num, dateTime, locale } = useI18n();
   const { me } = useAuth();
   const router = useRouter();
   const errorText = useErrorText();
@@ -130,6 +133,22 @@ export default function BookScreen() {
     }
   };
 
+  // Which place a tap on the map sets: the one the customer chose, else the one still missing.
+  // With both set, a stray tap must not move anything.
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapEnd, setMapEnd] = useState<'pickup' | 'drop' | null>(null);
+  const tapEnd = mapEnd ?? (!pickup ? 'pickup' : !drop ? 'drop' : null);
+  const placeOnMap = (end: 'pickup' | 'drop', to: { lat: number; lng: number }) => {
+    const lang = locale === 'en' ? 'en' : 'bn';
+    const from = end === 'pickup' ? pickup : drop;
+    const place: PickedPlace = from
+      ? { ...movePin(from, to, lang), approx: false }
+      : { address: describePoint(to, lang).label, ...to };
+    if (end === 'pickup') setPickup(place);
+    else setDrop(place);
+    setMapEnd(null);
+  };
+
   const total = quote ? quote.fare + quote.waitingEstimate : 0;
   const discount = quote ? Math.min(quote.discount, total) : 0;
 
@@ -157,6 +176,45 @@ export default function BookScreen() {
           value={drop}
           onChange={setDrop}
         />
+        {mapOpen || pickup || drop ? (
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {(['pickup', 'drop'] as const).map((end) => (
+                <Button
+                  key={end}
+                  size="sm"
+                  style={{ flex: 1 }}
+                  variant={tapEnd === end ? 'secondary' : 'outline'}
+                  title={end === 'pickup' ? m.booking.setPickup : m.booking.setDrop}
+                  onPress={() => setMapEnd(end)}
+                />
+              ))}
+            </View>
+            <PinMap
+              pickup={pickup}
+              drop={drop}
+              labels={{ pickup: m.booking.pickup, drop: m.booking.drop }}
+              focus={mapEnd}
+              onMove={placeOnMap}
+              onTap={(at) => {
+                if (tapEnd) placeOnMap(tapEnd, at);
+              }}
+            />
+            {pickup?.approx || drop?.approx ? (
+              <Banner tone="warning">{m.booking.pinApprox}</Banner>
+            ) : (
+              <Muted style={{ fontSize: 12 }}>
+                {tapEnd ? m.booking.tapHint : m.booking.pinHint}
+              </Muted>
+            )}
+          </View>
+        ) : (
+          <Button
+            variant="outline"
+            title={`🗺️ ${m.booking.pickOnMap}`}
+            onPress={() => setMapOpen(true)}
+          />
+        )}
       </Card>
 
       <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>

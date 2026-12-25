@@ -2,7 +2,7 @@
 
 > **বাংলায়:** এই প্রজেক্ট আগে অন্য একটা Claude অ্যাকাউন্টে চলছিল। এই ফাইলে আছে এখন কী অবস্থায় আছে, কী সিদ্ধান্ত হয়েছে, কী বাকি, আর নতুন অ্যাকাউন্টে কীভাবে শুরু করবেন। পুরো কথাবার্তা আছে [history/CHAT-HISTORY.bn.md](history/CHAT-HISTORY.bn.md)-তে।
 
-For any Claude (or person) who opens this repo without the old project's chat or memory. State as of **2026-12-22**, `main` at PR #18.
+For any Claude (or person) who opens this repo without the old project's chat or memory. State as of **2026-12-25**, `main` at PR #19.
 
 | Read                                                     | For                                                                      |
 | -------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -19,6 +19,7 @@ This repo is **public**. Never commit passwords, keys, tokens, real phone number
 - Phases 0 to 3 of the roadmap are built and merged. PRs #1 to #18 are all merged; none is open.
 - The site has been live on the owner's VPS since 2026-12-19: website, admin, partner and API under `shafiqul.dev` subdomains (list in [DEPLOY.md](DEPLOY.md)). The last deploy (PR #18, 2026-12-20) was green.
 - Every merge to `main` goes live by itself: CI, then the Deploy workflow on the self-hosted runner.
+- Branch `claude/nifty-lamport-ns4w76` (addresses, maps, bids, hotline) is built and tested locally and waits for the owner's yes to go live.
 - The mobile apps are coded but not published. They have only been run in web preview and bundled, never confirmed on a real phone.
 - Demo accounts and trips were added to the live server on 2026-12-20 for the owner's testing. Remove them before ads start (section 4).
 - The next goal is unchanged: get ready for real users and start **Facebook-ad testing**.
@@ -43,6 +44,8 @@ Don't reopen these unless the owner does. Reasons are in the work log.
 - **SMS gateway** is set in Admin → SMS, not `.env`. The SMS account is shared with another portal, so RentBook's spend and the recharges paid back are tracked separately. Rate: ৳0.35 per part (non-masking).
 - **Hosting:** everything on the owner's VPS, in its own Docker Compose project with its own Cloudflare Tunnel. Never bind host ports 80/443 and never touch the other projects on that server. Subdomains stay one level deep (free Cloudflare SSL).
 - **Ads tracking:** GTM, GA4, Google Ads, Meta Pixel + Conversions API, Clarity and TikTok IDs come from Admin → Settings and load only on the public site.
+- **Addresses:** our own free list answers first; Barikoi (key and monthly limit in Admin → Map & address, not `.env`) only when it has no clear answer.
+- **Driver distances** are admin settings (`driver_fixed_km`, `driver_bid_km`), never constants in code.
 - **Deleting partners:** hard delete only without trips or money records; otherwise deactivate.
 - **Bangla money** is written "১,২০০ টাকা", because the ৳ sign looks like ৬ in the Bangla font.
 
@@ -52,13 +55,23 @@ Don't reopen these unless the owner does. Reasons are in the work log.
 
 - [ ] Admin → SMS → Gateway: enter the API key and sender ID, switch it on, send a test SMS. Must be done before real users. Error 1032 means the VPS IP is not whitelisted at BulkSMSBD.
 - [ ] GitHub → Settings → Actions → General: confirm the fork pull request setting from [DEPLOY-VPS.bn.md](DEPLOY-VPS.bn.md), step 4.
-- [ ] Admin → Settings: support and WhatsApp numbers, safety (SOS) phone, GTM / GA4 / Pixel + CAPI / Clarity IDs; check the fare table.
+- [ ] Admin → Settings: hotline and WhatsApp numbers (the hotline card stays hidden until then), safety (SOS) phone, GTM / GA4 / Pixel + CAPI / Clarity IDs; check the fare table.
 - [ ] Google client ID and Facebook app ID + secret in Admin → Settings; the social buttons stay hidden until then and have never been tried with real keys.
 - [ ] bKash, Nagad and SSLCommerz merchant keys in the server `.env`. Until then those payments open test pages; cash works.
-- [ ] Barikoi key (street-level address search) and Google Maps key (exact road km), both optional.
+- [ ] Admin → Map & address: paste the Barikoi key, save, press Test. The 3,000 limit is counted per month; confirm that on the Barikoi dashboard.
+- [ ] Google Maps key (exact road km), optional.
 - [ ] Expo account + EAS project ID, FCM key, Google Play account, production map tiles, for the apps.
 - [ ] Database and uploads backup cron on the server.
 - [ ] Before ads: Actions → **Demo data** → `remove`.
+
+**Known problems, reported to the owner, not fixed yet:**
+
+- While the SMS gateway is off, the login code is shown on screen, so anyone who knows the admin's number can get in. Turn the gateway on before real users.
+- Test payment pages credit the real wallet while the payment keys are empty.
+- The live socket does not check who is listening, so trip updates (with phone numbers) can be read by someone who knows a trip ID.
+- Two fast clicks can process one payout or payment twice.
+- Old open bookings never expire.
+- The default due limit is ৳1,000, but the commission on one cash truck trip from Dhaka to Chattogram is about ৳3,000, so a single trip blocks that owner. Raise the limit for truck owners or ask the owner for a new default.
 
 **Possible next development** (suggested or mentioned, not started):
 

@@ -184,7 +184,7 @@ export function SupportCenter({
       {supportPhone ? (
         <Button
           variant="outline"
-          title={`📞 ${m.support.callInstead}`}
+          title={`📞 ${m.support.callInstead}: ${supportPhone}`}
           onPress={() => void Linking.openURL(`tel:${supportPhone}`)}
         />
       ) : null}

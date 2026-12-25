@@ -112,6 +112,7 @@ export function toTrip(
     typicalFare?: number | null;
     awayKm?: number | null;
     requestedYou?: boolean;
+    far?: boolean;
   } = {},
 ): TripDto {
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -170,6 +171,7 @@ export function toTrip(
     typicalFare: extra.typicalFare,
     awayKm: extra.awayKm,
     requestedYou: extra.requestedYou,
+    far: extra.far,
     businessName: t.business?.name ?? null,
     shared: !!t.shareToken,
   };

@@ -416,6 +416,16 @@ model Lead {
 // Settings managed from the admin panel (tracking IDs, support phone, referral discount).
 // ---------------------------------------------------------------------------
 
+/// Calls made to the Barikoi address API, one row per Bangladesh day and kind.
+model MapApiUsage {
+  day    String // YYYY-MM-DD in Bangladesh time
+  kind   String // search | reverse | test
+  calls  Int    @default(0)
+  failed Int    @default(0)
+
+  @@id([day, kind])
+}
+
 model Setting {
   key       String   @id
   value     String

@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  describePoint,
+  movePin,
   VehicleType,
   type MeDto,
   type NearbyDto,
@@ -15,6 +17,7 @@ import {
   LoginForm,
   money,
   number,
+  PinMap,
   useAction,
   useApi,
   useAuth,
@@ -73,6 +76,8 @@ export function BookingFlow({
   const [tripType, setTripType] = useState<TripType>('ONE_WAY');
   const [pickup, setPickup] = useState<PickedPlace | null>(defaultPickup ?? null);
   const [drop, setDrop] = useState<PickedPlace | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapEnd, setMapEnd] = useState<'pickup' | 'drop' | null>(null);
   const [when, setWhen] = useState<'now' | 'later'>('now');
   const [scheduledAt, setScheduledAt] = useState('');
   const [waitHours, setWaitHours] = useState(2);
@@ -104,6 +109,20 @@ export function BookingFlow({
   const quote = quoted?.key === routeKey ? quoted.quote : null;
   const setQuote = (q: QuoteDto | null) => setQuoted(q ? { key: routeKey, quote: q } : null);
 
+  // Which place a tap on the map sets: the one the customer chose, else the one still missing.
+  // With both set, a stray tap must not move anything.
+  const tapEnd = mapEnd ?? (!pickup ? 'pickup' : !drop ? 'drop' : null);
+  const placeOnMap = (end: 'pickup' | 'drop', to: { lat: number; lng: number }) => {
+    const lang = locale === 'en' ? 'en' : 'bn';
+    const from = end === 'pickup' ? pickup : drop;
+    const place: PickedPlace = from
+      ? { ...movePin(from, to, lang), approx: false }
+      : { address: describePoint(to, lang).label, ...to };
+    if (end === 'pickup') setPickup(place);
+    else setDrop(place);
+    setMapEnd(null);
+  };
+
   const getQuote = async () => {
     if (!pickup || !drop || (when === 'later' && !scheduledAt)) {
       setShowErrors(true);
@@ -121,6 +140,8 @@ export function BookingFlow({
     const q = await quoteAction.run(() => api<QuoteDto>(`/fares/quote?${params}`, { auth: false }));
     if (q) {
       setQuote(q);
+      // The fare card is shorter than the form: without this the page ends up below it.
+      requestAnimationFrame(() => document.getElementById('book')?.scrollIntoView());
       track('begin_checkout', {
         value: q.fare,
         vehicle_type: vehicle,
@@ -256,6 +277,53 @@ export function BookingFlow({
               <p className="text-xs text-destructive">{t('booking.pickFromList')}</p>
             ) : null}
           </div>
+
+          {mapOpen || pickup || drop ? (
+            <div className="overflow-hidden rounded-2xl border border-border">
+              <div className="grid grid-cols-2 gap-2 p-2">
+                {(['pickup', 'drop'] as const).map((end) => (
+                  <button
+                    key={end}
+                    type="button"
+                    aria-pressed={tapEnd === end}
+                    onClick={() => setMapEnd(end)}
+                    className={cn(
+                      'min-h-11 rounded-xl border px-3 text-sm font-medium',
+                      tapEnd === end
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border text-muted-foreground',
+                    )}
+                  >
+                    {t(end === 'pickup' ? 'booking.setPickup' : 'booking.setDrop')}
+                  </button>
+                ))}
+              </div>
+              <PinMap
+                pickup={pickup}
+                drop={drop}
+                labels={{ pickup: t('booking.pickup'), drop: t('booking.drop') }}
+                focus={mapEnd}
+                onMove={placeOnMap}
+                onTap={(at) => {
+                  if (tapEnd) placeOnMap(tapEnd, at);
+                }}
+              />
+              {pickup?.approx || drop?.approx ? (
+                <p className="bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900">
+                  {t('booking.pinApprox')}
+                </p>
+              ) : (
+                <p className="px-4 py-2.5 text-xs text-muted-foreground">
+                  {t(tapEnd ? 'booking.tapHint' : 'booking.pinHint')}
+                </p>
+              )}
+            </div>
+          ) : (
+            <Button type="button" variant="outline" onClick={() => setMapOpen(true)}>
+              <MapPin />
+              {t('booking.pickOnMap')}
+            </Button>
+          )}
 
           {pickup && nearby.data ? (
             <NearbyVehicles

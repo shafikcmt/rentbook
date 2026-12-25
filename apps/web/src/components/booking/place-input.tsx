@@ -3,6 +3,7 @@
 import {
   completionFor,
   describePoint,
+  editKeepsPin,
   popularPlaces,
   suggestPlaces,
   type PlaceDto,
@@ -17,6 +18,8 @@ export interface PickedPlace {
   address: string;
   lat: number;
   lng: number;
+  /** Only the area is known, so the pin must be moved */
+  approx?: boolean;
 }
 
 const noSubscribe = () => () => undefined;
@@ -100,6 +103,17 @@ export function PlaceInput({
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(value?.address ?? '');
+  // The address as it was picked: typing more around it keeps the pin, changing it doesn't.
+  const [pickedLabel, setPickedLabel] = useState(value?.address ?? '');
+  // The parent renames the place when its pin is dragged far on the map.
+  const [shown, setShown] = useState(value?.address);
+  if (value && value.address !== shown) {
+    setShown(value.address);
+    if (value.address !== text) {
+      setText(value.address);
+      setPickedLabel(value.address);
+    }
+  }
   // Server results, remembered with the text they answer so old answers are ignored.
   const [remoteFor, setRemoteFor] = useState<{ q: string; list: PlaceDto[] }>({
     q: '',
@@ -122,11 +136,13 @@ export function PlaceInput({
   const [editing, setEditing] = useState(false);
 
   const q = text.trim();
+  const hasPin = !!value;
   // Offline suggestions: instant, from the first letter, even on a slow network.
   const local = editing && q ? suggestPlaces(q, locale, 8) : [];
 
   useEffect(() => {
-    if (!editing || [...q].length < 3) return;
+    // With a pin set, the person is only adding house or road details.
+    if (!editing || hasPin || [...q].length < 3) return;
     const id = window.setTimeout(async () => {
       setBusy(true);
       try {
@@ -140,9 +156,9 @@ export function PlaceInput({
       } finally {
         setBusy(false);
       }
-    }, 300);
+    }, 500);
     return () => window.clearTimeout(id);
-  }, [q, locale, editing]);
+  }, [q, locale, editing, hasPin]);
   const remote = remoteFor.q === q ? remoteFor.list : [];
 
   // Server results already include our own matches; use them once they arrive.
@@ -151,14 +167,15 @@ export function PlaceInput({
   const guesses = results.filter((r) => r.fuzzy);
   const ordered = [...sure, ...guesses];
   const top = ordered[0];
-  const ghost = editing && top && !top.fuzzy ? completionFor(text, top.label) : '';
+  const ghost = editing && !hasPin && top && !top.fuzzy ? completionFor(text, top.label) : '';
 
   const popular = popularPlaces(locale);
 
-  const pick = (p: { label: string; lat: number; lng: number }) => {
+  const pick = (p: { label: string; lat: number; lng: number; approx?: boolean }) => {
     setEditing(false);
-    const place = { address: p.label, lat: p.lat, lng: p.lng };
+    const place: PickedPlace = { address: p.label, lat: p.lat, lng: p.lng, approx: p.approx };
     setText(place.address);
+    setPickedLabel(place.address);
     setOpen(false);
     saveRecent(place);
     setRecent(readRecent());
@@ -193,6 +210,7 @@ export function PlaceInput({
         }
         setEditing(false);
         setText(address);
+        setPickedLabel(address);
         setOpen(false);
         setLocating(false);
         onChange({ address, ...point });
@@ -253,7 +271,7 @@ export function PlaceInput({
   };
 
   const showEmptyMenu = open && !q;
-  const showResults = open && !!q && editing;
+  const showResults = open && !!q && editing && !hasPin;
 
   return (
     <div className="relative">
@@ -286,8 +304,12 @@ export function PlaceInput({
                 setActive(0);
                 setOpen(true);
                 setVoiceError(false);
-                if (!e.target.value.trim()) onChange(null);
-                else if (value) onChange({ ...value, address: e.target.value });
+                if (value)
+                  onChange(
+                    editKeepsPin(pickedLabel, e.target.value)
+                      ? { ...value, address: e.target.value }
+                      : null,
+                  );
               }}
               onKeyDown={(e) => {
                 const atEnd = e.currentTarget.selectionStart === text.length;
@@ -399,7 +421,7 @@ export function PlaceInput({
                 <button
                   key={p.address}
                   type="button"
-                  onClick={() => pick({ label: p.address, lat: p.lat, lng: p.lng })}
+                  onClick={() => pick({ ...p, label: p.address })}
                   className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-muted"
                 >
                   <Clock className="size-4 shrink-0 text-muted-foreground" />

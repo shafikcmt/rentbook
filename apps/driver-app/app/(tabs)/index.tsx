@@ -63,7 +63,7 @@ export default function HomeScreen() {
   const sharing = location.mode !== 'off';
 
   // Bookings map: where I am now, and how far each pickup is from here.
-  const here = useMyPosition((online && !blocked) || onTrip);
+  const { here, problem } = useMyPosition((online && !blocked) || onTrip);
   const list = useMemo(
     () =>
       (requests.data ?? []).map((trip) =>
@@ -259,7 +259,13 @@ export default function HomeScreen() {
                 labels={{ me: m.partner.mapYou, details: m.partner.mapDetails }}
               />
               <Muted style={{ fontSize: 12 }}>
-                {here ? m.partner.mapHint : m.partner.mapNoGps}
+                {here
+                  ? m.partner.mapHint
+                  : problem === 'outside'
+                    ? m.partner.gpsOutside
+                    : problem === 'coarse'
+                      ? m.partner.gpsCoarse
+                      : m.partner.mapNoGps}
               </Muted>
             </View>
           ) : null}

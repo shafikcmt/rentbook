@@ -2,7 +2,7 @@
 
 > **বাংলায়:** এই প্রজেক্ট আগে অন্য একটা Claude অ্যাকাউন্টে চলছিল। এই ফাইলে আছে এখন কী অবস্থায় আছে, কী সিদ্ধান্ত হয়েছে, কী বাকি, আর নতুন অ্যাকাউন্টে কীভাবে শুরু করবেন। পুরো কথাবার্তা আছে [history/CHAT-HISTORY.bn.md](history/CHAT-HISTORY.bn.md)-তে।
 
-For any Claude (or person) who opens this repo without the old project's chat or memory. State as of **2026-12-25**, `main` at PR #22.
+For any Claude (or person) who opens this repo without the old project's chat or memory. State as of **2026-12-25**, `main` at PR #23.
 
 | Read                                                     | For                                                                      |
 | -------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -16,7 +16,7 @@ This repo is **public**. Never commit passwords, keys, tokens, real phone number
 
 ## 1. Where things stand
 
-- Phases 0 to 3 of the roadmap are built and merged. PRs #1 to #22 are all merged; none is open.
+- Phases 0 to 3 of the roadmap are built and merged. PRs #1 to #23 are all merged; none is open.
 - The site has been live on the owner's VPS since 2026-12-19: website, admin, partner and API under `shafiqul.dev` subdomains (list in [DEPLOY.md](DEPLOY.md)). The last deploy (PR #18, 2026-12-20) was green.
 - Every merge to `main` goes live by itself: CI, then the Deploy workflow on the self-hosted runner.
 - PR #20 (addresses, maps, bids, hotline) was merged on the owner's yes on 2026-12-25. The phone apps need a new build to get it.
@@ -88,6 +88,7 @@ Don't reopen these unless the owner does. Reasons are in the work log.
 - **Don't change `SETTINGS_SECRET`** (or `JWT_REFRESH_SECRET` if that is unset) after the SMS key is saved, or the key must be typed again.
 - **An invite link opened while another account is logged in** used to show the sign-up form. It now logs the other account out first; test links in a private window.
 - **Map tiles, Google Fonts, the Expo API and the live site** may be blocked in a Claude cloud session. A white map there is not a bug. Ask the owner to look at the live site, or allow the hosts in the environment's network settings.
+- **A computer or VPN reports the wrong place.** Test the driver map from a phone with GPS on. Positions outside Bangladesh are ignored (`packages/types/src/geo.ts`).
 - **Install native Expo packages** with the versions in `expo/bundledNativeModules.json`.
 - **The smoke test** (`pnpm --filter @rentbook/api smoke`) needs a local API with Postgres/PostGIS, Redis and `SMS_PROVIDER=console`. It creates data, so never point it at the live API.
 - **Slightly outdated docs:** README says "Caddy" and ROADMAP says "nginx" for production; it is a Cloudflare Tunnel. ROADMAP Phase 1 says "No passwords"; PR #11 replaced that.

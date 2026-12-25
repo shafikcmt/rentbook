@@ -113,6 +113,8 @@ export const en = {
     dropPlaceholder: 'Type area, road or district',
     useMyLocation: 'Use my current location',
     myLocation: 'My current location',
+    locationWrong:
+      'Could not get your exact location (common with a VPN or a computer without GPS). Type the address or pick it on the map.',
     locationDenied: 'Location permission denied. Please type the address.',
     pickFromList: 'Pick an address from the list',
     vehicle: 'Vehicle',
@@ -579,6 +581,10 @@ export const en = {
     mapHint: 'Tap a pin to see the address and how far it is from you.',
     mapYou: 'You',
     mapBid: 'Bid',
+    gpsOutside:
+      'Your device reports a place outside Bangladesh, so it is not shown. Turn off any VPN, or log in from a phone with GPS on.',
+    gpsCoarse:
+      'Your exact location is not available. Computers usually have no GPS. Log in from a phone with GPS on.',
     mapNoGps: 'Turn on location to see your position and the distance to each booking.',
     mapDetails: 'See details',
     mapShow: 'Map',

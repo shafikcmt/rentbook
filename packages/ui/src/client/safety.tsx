@@ -1,5 +1,6 @@
 'use client';
 
+import { isInBangladesh } from '@rentbook/types';
 import type { MeDto, ShareLinkDto, SosResultDto } from '@rentbook/types';
 import { Check, Copy, PhoneCall, Share2, ShieldAlert, Siren } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -18,7 +19,11 @@ function currentPoint(): Promise<{ lat: number; lng: number } | null> {
   if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null);
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      (p) => {
+        // Helpers must not be sent to another country because of a VPN.
+        const here = { lat: p.coords.latitude, lng: p.coords.longitude };
+        resolve(isInBangladesh(here) ? here : null);
+      },
       () => resolve(null),
       { timeout: 5000, maximumAge: 60_000 },
     );

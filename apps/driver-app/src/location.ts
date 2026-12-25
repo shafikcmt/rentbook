@@ -1,4 +1,5 @@
 import { api } from '@rentbook/mobile';
+import { locationProblem, type LocationProblem } from '@rentbook/types';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { useEffect, useState } from 'react';
@@ -7,6 +8,12 @@ import { AppState, Platform } from 'react-native';
 /** Background task that keeps sending the driver's position while the app is closed. */
 export const LOCATION_TASK = 'rentbook-driver-location';
 
+/** The phone's position, or null when it can't be trusted (VPN / fake GPS, network guess). */
+function trusted(pos: Location.LocationObject): { lat: number; lng: number } | null {
+  const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  return locationProblem(here, pos.coords.accuracy) ? null : here;
+}
+
 const canRunInBackground = Platform.OS !== 'web';
 
 if (canRunInBackground) {
@@ -14,10 +21,8 @@ if (canRunInBackground) {
     LOCATION_TASK,
     async ({ data, error }) => {
       if (error || !data?.locations?.length) return;
-      const last = data.locations[data.locations.length - 1]!;
-      await api('/partner/location', {
-        body: { lat: last.coords.latitude, lng: last.coords.longitude },
-      }).catch(() => undefined);
+      const here = trusted(data.locations[data.locations.length - 1]!);
+      if (here) await api('/partner/location', { body: here }).catch(() => undefined);
     },
   );
 }
@@ -27,7 +32,7 @@ export async function currentPosition(): Promise<{ lat: number; lng: number } | 
     const perm = await Location.requestForegroundPermissionsAsync();
     if (perm.status !== 'granted') return null;
     const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    return trusted(pos);
   } catch {
     return null;
   }
@@ -100,9 +105,8 @@ export function useLiveLocation(
 
       sub = await Location.watchPositionAsync(options, (pos) => {
         setMode('foreground');
-        void api('/partner/location', {
-          body: { lat: pos.coords.latitude, lng: pos.coords.longitude },
-        }).catch(() => undefined);
+        const here = trusted(pos);
+        if (here) void api('/partner/location', { body: here }).catch(() => undefined);
       });
       if (cancelled) sub.remove();
     })();
@@ -131,6 +135,7 @@ export function useLiveLocation(
  */
 export function useMyPosition(enabled: boolean) {
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
+  const [problem, setProblem] = useState<LocationProblem | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let sub: Location.LocationSubscription | null = null;
@@ -140,7 +145,12 @@ export function useMyPosition(enabled: boolean) {
       if (cancelled || perm?.status !== 'granted') return;
       const s = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.Balanced, timeInterval: 15_000, distanceInterval: 50 },
-        (pos) => setPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        (pos) => {
+          const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          const wrong = locationProblem(here, pos.coords.accuracy);
+          setProblem(wrong);
+          if (!wrong) setPosition(here);
+        },
       ).catch(() => null);
       if (cancelled) s?.remove();
       else sub = s;
@@ -150,5 +160,9 @@ export function useMyPosition(enabled: boolean) {
       sub?.remove();
     };
   }, [enabled]);
-  return enabled ? position : null;
+  return {
+    here: enabled ? position : null,
+    /** The phone gave a position we can't trust, and there is no good one yet */
+    problem: enabled && !position ? problem : null,
+  };
 }

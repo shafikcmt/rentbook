@@ -4,6 +4,8 @@ import {
   completionFor,
   describePoint,
   editKeepsPin,
+  GOOD_FIX_ERROR_M,
+  locationProblem,
   popularPlaces,
   suggestPlaces,
   type PlaceDto,
@@ -124,7 +126,7 @@ export function PlaceInput({
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [geoError, setGeoError] = useState(false);
+  const [geoError, setGeoError] = useState<'denied' | 'wrong' | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState(false);
   const canSpeak = useSyncExternalStore(
@@ -190,14 +192,19 @@ export function PlaceInput({
 
   const locate = (silent: boolean) => {
     if (!navigator.geolocation) {
-      if (!silent) setGeoError(true);
+      if (!silent) setGeoError('denied');
       return;
     }
     setLocating(true);
-    setGeoError(false);
+    setGeoError(null);
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const point = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (locationProblem(point, pos.coords.accuracy)) {
+          setLocating(false);
+          if (!silent) setGeoError('wrong');
+          return;
+        }
         let address = describePoint(point, locale).label;
         try {
           const rev = await api<PlaceDto>(
@@ -213,13 +220,14 @@ export function PlaceInput({
         setPickedLabel(address);
         setOpen(false);
         setLocating(false);
-        onChange({ address, ...point });
+        onChange({ address, ...point, approx: pos.coords.accuracy > GOOD_FIX_ERROR_M });
       },
       () => {
         setLocating(false);
-        if (!silent) setGeoError(true);
+        if (!silent) setGeoError('denied');
       },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+      // A tap asks again: the browser may still hold the wrong place from before the VPN went off.
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: silent ? 60_000 : 0 },
     );
   };
 
@@ -394,7 +402,11 @@ export function PlaceInput({
           {t('useMyLocation')}
         </button>
       ) : null}
-      {geoError ? <p className="px-1 text-xs text-destructive">{t('locationDenied')}</p> : null}
+      {geoError ? (
+        <p className="px-1 text-xs text-destructive">
+          {t(geoError === 'wrong' ? 'locationWrong' : 'locationDenied')}
+        </p>
+      ) : null}
 
       {showEmptyMenu ? (
         <div

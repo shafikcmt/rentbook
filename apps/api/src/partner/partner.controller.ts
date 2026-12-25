@@ -58,7 +58,7 @@ export class PartnerController {
   @Post('location')
   @Roles(...PARTNER_ROLES)
   location(@CurrentUser() user: AuthUser, @Body() dto: LocationDto) {
-    return this.partner.updateLocation(user, dto.lat, dto.lng);
+    return this.partner.updateLocation(user, dto.lat, dto.lng, dto.manual);
   }
 
   @Get('requests')

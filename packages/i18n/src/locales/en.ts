@@ -581,6 +581,13 @@ export const en = {
     mapHint: 'Tap a pin to see the address and how far it is from you.',
     mapYou: 'You',
     mapBid: 'Bid',
+    setAreaTitle: 'Where are you now?',
+    setAreaPlaceholder: 'Area or upazila, e.g. Araihazar',
+    setAreaHint:
+      'We show bookings near this area. During a trip, the customer needs your phone GPS.',
+    myArea: 'Your area: {place}',
+    changeArea: 'Change area',
+    whyArea: 'The area you set: {place}.',
     gpsOutside:
       'Your device reports a place outside Bangladesh, so it is not shown. Turn off any VPN, or log in from a phone with GPS on.',
     gpsCoarse:

@@ -28,10 +28,14 @@ export function WhyEmpty() {
             <li>{t('partner.whyBidding', { km: number(data.biddingKm, locale) })}</li>
             {data.location ? (
               <li>
-                {t('partner.whyPlace', {
-                  place: describePoint(data.location, locale === 'en' ? 'en' : 'bn').label,
-                  time: dateTime(data.location.at, locale),
-                })}
+                {data.location.at
+                  ? t('partner.whyPlace', {
+                      place: describePoint(data.location, locale === 'en' ? 'en' : 'bn').label,
+                      time: dateTime(data.location.at, locale),
+                    })
+                  : t('partner.whyArea', {
+                      place: describePoint(data.location, locale === 'en' ? 'en' : 'bn').label,
+                    })}
               </li>
             ) : null}
           </ul>

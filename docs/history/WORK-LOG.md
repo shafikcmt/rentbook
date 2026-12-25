@@ -130,7 +130,7 @@ The owner wanted an app like Lalamove / Truck Lagbe / Uber for areas of Banglade
 - **Built:** the sidebar list scrolls on its own and "Log out" stays in view; admin pages are grouped; on phones a menu sheet reaches every page and has a labelled log out. The partner application and waiting pages got a log out, and the customer site has a profile icon in the header.
 - **Code:** `apps/{admin,partner}/src/components/app-shell.tsx` (keep the two files the same), `apps/web/src/components/account-link.tsx`. A new admin page only needs a line in a group in `admin-shell.tsx`.
 
-## Wrong number no longer traps anyone in the sign-up form (2026-12-25)
+## PR 22: Wrong number no longer traps anyone in the sign-up form (2026-12-25)
 
 - **Asked:** after a wrong number, the sign-up form gives no way back to log in with another one, and the browser remembers it.
 - **Built:** the partner application, waiting and error pages show which number is logged in, with "Use another number". It logs out and clears the remembered number, so the login form starts empty. The half-filled form stays saved for its own number.

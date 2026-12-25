@@ -1,6 +1,6 @@
 'use client';
 
-import { ACTIVE_TRIP_STATUSES, awayKm, type TripDto } from '@rentbook/types';
+import { ACTIVE_TRIP_STATUSES, awayKm, locationProblem, type TripDto } from '@rentbook/types';
 import { Alert, Button, Card, LoadingBlock, Segmented, StatCard } from '@rentbook/ui';
 import {
   api,
@@ -27,7 +27,10 @@ function position(): Promise<{ lat: number; lng: number } | null> {
   return new Promise((resolve) => {
     if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      (p) => {
+        const here = { lat: p.coords.latitude, lng: p.coords.longitude };
+        resolve(locationProblem(here, p.coords.accuracy) ? null : here);
+      },
       () => resolve(null),
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 },
     );
@@ -200,6 +203,12 @@ function Dashboard() {
         )}
       </div>
 
+      {gps.problem ? (
+        <Alert variant="warning">
+          {gps.problem === 'outside' ? t('partner.gpsOutside') : t('partner.gpsCoarse')}
+        </Alert>
+      ) : null}
+
       {current ? (
         <section>
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -264,9 +273,11 @@ function Dashboard() {
                 labels={{ me: t('partner.mapYou'), details: t('partner.mapDetails') }}
                 className="h-72 w-full sm:h-96"
               />
-              <p className="px-4 py-2.5 text-xs text-muted-foreground">
-                {gps.denied || !gps.position ? t('partner.mapNoGps') : t('partner.mapHint')}
-              </p>
+              {gps.problem ? null : (
+                <p className="px-4 py-2.5 text-xs text-muted-foreground">
+                  {gps.denied || !gps.position ? t('partner.mapNoGps') : t('partner.mapHint')}
+                </p>
+              )}
             </Card>
           ) : null}
           {requests.loading ? (

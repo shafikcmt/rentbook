@@ -12,7 +12,7 @@ export default function TripScreen() {
   const { data, error, loading, setData } = useApi<TripDto>(`/partner/trips/${id}`, {
     interval: 10_000,
   });
-  const here = useMyPosition(!!data && ACTIVE_TRIP_STATUSES.includes(data.status));
+  const { here } = useMyPosition(!!data && ACTIVE_TRIP_STATUSES.includes(data.status));
   return (
     <Screen>
       <Button

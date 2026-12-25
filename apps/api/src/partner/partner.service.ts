@@ -18,6 +18,7 @@ import {
   canDriverMoveTo,
   formatTaka,
   haversineKm,
+  isInBangladesh,
   isHeldForPreferred,
   isWalletOverLimit,
   localBdPhone,
@@ -244,12 +245,15 @@ export class PartnerService {
     return { online, vehicleId: vehicle.id };
   }
 
+  /** A position in another country (VPN, network guess) is dropped: it would hide every booking. */
   private async saveLocation(vehicleId: string, lat: number, lng: number) {
+    if (!isInBangladesh({ lat, lng })) return false;
     await this.prisma.$executeRaw`
       UPDATE "Vehicle"
       SET location = ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography,
           lat = ${lat}, lng = ${lng}, "locationAt" = NOW()
       WHERE id = ${vehicleId}`;
+    return true;
   }
 
   /**
@@ -258,8 +262,7 @@ export class PartnerService {
    */
   async updateLocation(user: AuthUser, lat: number, lng: number) {
     const vehicle = await this.workingVehicle(user.id);
-    if (!vehicle) return { ok: false };
-    await this.saveLocation(vehicle.id, lat, lng);
+    if (!vehicle || !(await this.saveLocation(vehicle.id, lat, lng))) return { ok: false };
     const active = await this.prisma.trip.findMany({
       where: { driverId: user.id, status: { in: ACTIVE_TRIP_STATUSES } },
       select: { id: true },

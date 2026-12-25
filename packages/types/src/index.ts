@@ -1,5 +1,6 @@
 export * from './enums.js';
 export * from './fare.js';
+export * from './geo.js';
 export * from './trip.js';
 export * from './places.js';
 export * from './place-search.js';

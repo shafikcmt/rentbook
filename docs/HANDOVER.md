@@ -88,6 +88,7 @@ Don't reopen these unless the owner does. Reasons are in the work log.
 - **Don't change `SETTINGS_SECRET`** (or `JWT_REFRESH_SECRET` if that is unset) after the SMS key is saved, or the key must be typed again.
 - **An invite link opened while another account is logged in** used to show the sign-up form. It now logs the other account out first; test links in a private window.
 - **Map tiles, Google Fonts, the Expo API and the live site** may be blocked in a Claude cloud session. A white map there is not a bug. Ask the owner to look at the live site, or allow the hosts in the environment's network settings.
+- **A computer or VPN reports the wrong place.** Test the driver map from a phone with GPS on. Positions outside Bangladesh are ignored (`packages/types/src/geo.ts`).
 - **Install native Expo packages** with the versions in `expo/bundledNativeModules.json`.
 - **The smoke test** (`pnpm --filter @rentbook/api smoke`) needs a local API with Postgres/PostGIS, Redis and `SMS_PROVIDER=console`. It creates data, so never point it at the live API.
 - **Slightly outdated docs:** README says "Caddy" and ROADMAP says "nginx" for production; it is a Cloudflare Tunnel. ROADMAP Phase 1 says "No passwords"; PR #11 replaced that.

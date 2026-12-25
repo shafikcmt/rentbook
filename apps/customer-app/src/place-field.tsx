@@ -2,6 +2,8 @@ import { api, colors, Field, Input, Muted, radius, storage, useI18n } from '@ren
 import {
   describePoint,
   editKeepsPin,
+  GOOD_FIX_ERROR_M,
+  locationProblem,
   popularPlaces,
   suggestPlaces,
   type PlaceDto,
@@ -70,6 +72,7 @@ export function PlaceField({
   const [open, setOpen] = useState(false);
   const [locating, setLocating] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [wrong, setWrong] = useState(false);
 
   const q = text.trim();
   const local = open && q ? suggestPlaces(q, lang, 8) : [];
@@ -109,6 +112,11 @@ export function PlaceField({
       setLocating(true);
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const point = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      if (locationProblem(point, pos.coords.accuracy)) {
+        setWrong(!silent);
+        return;
+      }
+      setWrong(false);
       let address = describePoint(point, lang).label;
       try {
         const rev = await api<PlaceDto>(
@@ -121,7 +129,7 @@ export function PlaceField({
       setText(address);
       setPickedLabel(address);
       setOpen(false);
-      onChange({ address, ...point });
+      onChange({ address, ...point, approx: (pos.coords.accuracy ?? 0) > GOOD_FIX_ERROR_M });
     } catch {
       if (!silent) setDenied(true);
     } finally {
@@ -205,6 +213,7 @@ export function PlaceField({
           </Text>
         </Pressable>
       ) : null}
+      {wrong ? <Muted>{m.booking.locationWrong}</Muted> : null}
       {denied ? <Muted>{m.booking.locationDenied}</Muted> : null}
 
       {open && !q ? (

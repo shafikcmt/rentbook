@@ -123,7 +123,7 @@ The owner wanted an app like Lalamove / Truck Lagbe / Uber for areas of Banglade
 - **Code:** `packages/types/src/{place-search,upazilas,trip,scale}.ts`, `apps/api/src/places`, `packages/ui/src/client/{pin-map,hotline}.tsx`, `packages/mobile/src/{map,hotline}.tsx`.
 - **Not tested:** a real Barikoi key (a stand-in server was used) and real phones.
 
-## Log out and menus on every panel (2026-12-25)
+## PR 21: Log out and menus on every panel (2026-12-25)
 
 - **Asked:** no log out in the super admin panel, probably because the sidebar got too long; check all panels.
 - **Why:** the admin menu has 16 pages and the sidebar did not scroll, so "Log out" fell below the screen. On phones only the first few pages were reachable at all.

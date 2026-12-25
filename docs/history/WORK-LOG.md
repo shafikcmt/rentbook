@@ -137,7 +137,7 @@ The owner wanted an app like Lalamove / Truck Lagbe / Uber for areas of Banglade
 - **Also fixed:** on an invite link (`?phone=`), logging in with a different number logged the person straight out again.
 - **Code:** `SwitchAccount` in `apps/partner/src/components/partner-context.tsx`, `forgetLastLogin` in `packages/ui/src/client/login-form.tsx`, `NotReady` in `apps/driver-app/app/_layout.tsx`.
 
-## Wrong "you are here" position (2026-12-25)
+## PR 23: Wrong "you are here" position (2026-12-25)
 
 - **Asked:** the driver map showed the owner in Nairobi, Kenya.
 - **Why:** the browser gives the position. With a VPN, or on a computer without GPS, it guesses from the network, and RentBook trusted and saved whatever it got.

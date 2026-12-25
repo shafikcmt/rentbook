@@ -2,7 +2,7 @@
 
 > **বাংলায়:** এই প্রজেক্ট আগে অন্য একটা Claude অ্যাকাউন্টে চলছিল। এই ফাইলে আছে এখন কী অবস্থায় আছে, কী সিদ্ধান্ত হয়েছে, কী বাকি, আর নতুন অ্যাকাউন্টে কীভাবে শুরু করবেন। পুরো কথাবার্তা আছে [history/CHAT-HISTORY.bn.md](history/CHAT-HISTORY.bn.md)-তে।
 
-For any Claude (or person) who opens this repo without the old project's chat or memory. State as of **2026-12-25**, `main` at PR #19.
+For any Claude (or person) who opens this repo without the old project's chat or memory. State as of **2026-12-25**, `main` at PR #20.
 
 | Read                                                     | For                                                                      |
 | -------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -16,10 +16,10 @@ This repo is **public**. Never commit passwords, keys, tokens, real phone number
 
 ## 1. Where things stand
 
-- Phases 0 to 3 of the roadmap are built and merged. PRs #1 to #18 are all merged; none is open.
+- Phases 0 to 3 of the roadmap are built and merged. PRs #1 to #20 are all merged; none is open.
 - The site has been live on the owner's VPS since 2026-12-19: website, admin, partner and API under `shafiqul.dev` subdomains (list in [DEPLOY.md](DEPLOY.md)). The last deploy (PR #18, 2026-12-20) was green.
 - Every merge to `main` goes live by itself: CI, then the Deploy workflow on the self-hosted runner.
-- Branch `claude/nifty-lamport-ns4w76` (addresses, maps, bids, hotline) is built and tested locally and waits for the owner's yes to go live.
+- PR #20 (addresses, maps, bids, hotline) was merged on the owner's yes on 2026-12-25. The phone apps need a new build to get it.
 - The mobile apps are coded but not published. They have only been run in web preview and bundled, never confirmed on a real phone.
 - Demo accounts and trips were added to the live server on 2026-12-20 for the owner's testing. Remove them before ads start (section 4).
 - The next goal is unchanged: get ready for real users and start **Facebook-ad testing**.

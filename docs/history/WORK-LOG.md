@@ -109,7 +109,7 @@ The owner wanted an app like Lalamove / Truck Lagbe / Uber for areas of Banglade
 - **Asked:** the project is moving to another Claude account; put the whole history in GitHub so any Claude can continue.
 - **Built:** [HANDOVER.md](../HANDOVER.md), this log, [CHAT-HISTORY.bn.md](CHAT-HISTORY.bn.md), and a pointer in CLAUDE.md. No code changed.
 
-## Addresses, maps, bids and hotline (2026-12-25, branch `claude/nifty-lamport-ns4w76`, not merged yet)
+## PR 20: Addresses, maps, bids and hotline (2026-12-25)
 
 - **Asked:** demo drivers see no bids; map locations are wrong; use Barikoi but keep the cost down with our own lists and show the calls used, like the SMS report; the driver's bid distance set by the admin; customer and driver see each other on the map and can call; a hotline for people who can't register or book alone.
 - **Why bids were missing:** the driver's GPS was more than 150 km from the pickup, or the vehicle type was different, and the screen did not say so.

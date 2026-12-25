@@ -245,17 +245,13 @@ export class PartnerService {
     return { online, vehicleId: vehicle.id };
   }
 
-  /**
-   * A position in another country (VPN, network guess) is dropped: it would hide every booking.
-   * An area the driver typed (`manual`) has no `locationAt`: it is good enough to match nearby
-   * bookings, but customers, share links and fraud checks only use a real, timed position.
-   */
-  private async saveLocation(vehicleId: string, lat: number, lng: number, manual = false) {
+  /** A position in another country (VPN, network guess) is dropped: it would hide every booking. */
+  private async saveLocation(vehicleId: string, lat: number, lng: number) {
     if (!isInBangladesh({ lat, lng })) return false;
     await this.prisma.$executeRaw`
       UPDATE "Vehicle"
       SET location = ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography,
-          lat = ${lat}, lng = ${lng}, "locationAt" = CASE WHEN ${manual}::boolean THEN NULL ELSE NOW() END
+          lat = ${lat}, lng = ${lng}, "locationAt" = NOW()
       WHERE id = ${vehicleId}`;
     return true;
   }
@@ -264,16 +260,13 @@ export class PartnerService {
    * The driver app/panel sends its position every few seconds while online.
    * Customers following an active trip see it move on the map (`trip:location`).
    */
-  async updateLocation(user: AuthUser, lat: number, lng: number, manual = false) {
+  async updateLocation(user: AuthUser, lat: number, lng: number) {
     const vehicle = await this.workingVehicle(user.id);
-    if (!vehicle) return { ok: false };
+    if (!vehicle || !(await this.saveLocation(vehicle.id, lat, lng))) return { ok: false };
     const active = await this.prisma.trip.findMany({
       where: { driverId: user.id, status: { in: ACTIVE_TRIP_STATUSES } },
       select: { id: true },
     });
-    // During a trip the customer follows the car, so only the device's own position counts.
-    if (manual && active.length) return { ok: false };
-    if (!(await this.saveLocation(vehicle.id, lat, lng, manual))) return { ok: false };
     const at = new Date().toISOString();
     for (const t of active) this.realtime.emitTripUpdate(t.id, 'trip:location', { lat, lng, at });
     return { ok: true };
@@ -371,7 +364,7 @@ export class PartnerService {
     return {
       vehicleType: vehicle.type,
       registrationNumber: vehicle.registrationNumber,
-      location: here ? { ...here, at: locationAt?.toISOString() ?? null } : null,
+      location: here && locationAt ? { ...here, at: locationAt.toISOString() } : null,
       fixedKm: radius.fixed,
       biddingKm: radius.bidding,
       tooFar: here

@@ -24,7 +24,16 @@ import {
   useErrorText,
   type MapPoint,
 } from '@rentbook/ui/client';
-import { Banknote, Clock, MapPin, Navigation, Phone, Smartphone, Undo2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Banknote,
+  Clock,
+  MapPin,
+  Navigation,
+  Phone,
+  Smartphone,
+  Undo2,
+} from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { vehicleIcons } from './vehicle-icons';
@@ -114,7 +123,7 @@ export function TripActions({
       : { lat: trip.pickupLat, lng: trip.pickupLng };
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-clip">
       <div className="flex items-center gap-3 border-b border-border p-4">
         <span className="grid size-11 place-items-center rounded-xl bg-secondary text-primary">
           <Icon className="size-5" />
@@ -297,22 +306,31 @@ export function TripActions({
               {t('partner.steps.RESUME')}
             </Button>
           ) : null}
-          {next ? (
-            <Button size="lg" className="h-14 text-base" disabled={action.busy} onClick={next.run}>
-              {next.label}
-            </Button>
-          ) : null}
-          {trip.status === 'ACCEPTED' || trip.status === 'DRIVER_ARRIVING' ? (
-            <button
-              type="button"
-              onClick={() => setReleaseOpen(true)}
-              className="mx-auto mt-1 inline-flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground"
-            >
-              <Undo2 className="size-4" />
-              {t('partner.release')}
-            </button>
-          ) : null}
         </div>
+      ) : null}
+      {next ? (
+        // Always in reach: follows the thumb above the tabs until the card ends.
+        <div className="bg-card px-4 pb-4 max-md:sticky max-md:bottom-16 max-md:z-10 max-md:pt-2">
+          <Button
+            size="lg"
+            className="h-14 w-full text-base"
+            disabled={action.busy}
+            onClick={next.run}
+          >
+            {next.label}
+            <ArrowRight />
+          </Button>
+        </div>
+      ) : null}
+      {trip.status === 'ACCEPTED' || trip.status === 'DRIVER_ARRIVING' ? (
+        <button
+          type="button"
+          onClick={() => setReleaseOpen(true)}
+          className="mx-auto mb-3 flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground"
+        >
+          <Undo2 className="size-4" />
+          {t('partner.release')}
+        </button>
       ) : null}
 
       <Sheet

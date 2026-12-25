@@ -5,6 +5,7 @@ import type * as Leaflet from 'leaflet';
 import type { Map as LeafletMap, Marker, Polyline } from 'leaflet';
 import { useEffect, useRef } from 'react';
 import type { MapPoint } from './live-map';
+import { removeMap } from './remove-map';
 
 const TILE_URL =
   process.env.NEXT_PUBLIC_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -198,7 +199,7 @@ export function RequestsMap({
     return () => {
       disposed = true;
       el?.removeEventListener('click', onClick);
-      map.current?.remove();
+      removeMap(map.current);
       map.current = null;
       markerMap.clear();
       meMarker.current = null;

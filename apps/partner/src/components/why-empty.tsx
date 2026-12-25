@@ -1,9 +1,9 @@
 'use client';
 
 import { describePoint, type RequestFeedInfoDto } from '@rentbook/types';
-import { Card, EmptyState } from '@rentbook/ui';
+import { Card } from '@rentbook/ui';
 import { dateTime, number, useApi } from '@rentbook/ui/client';
-import { Inbox } from 'lucide-react';
+import { Radar } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 
 /** No bookings nearby: say which vehicle, place and distance the list is based on. */
@@ -13,7 +13,16 @@ export function WhyEmpty() {
   const { data } = useApi<RequestFeedInfoDto>('/partner/requests/info', { interval: 30_000 });
   return (
     <div className="flex flex-col gap-3">
-      <EmptyState icon={<Inbox className="size-5" />} title={t('partner.noRequests')} />
+      <div className="flex flex-col items-center gap-3 rounded-3xl bg-card px-6 py-8 text-center">
+        <span className="relative grid size-28 place-items-center">
+          <span className="absolute inset-0 animate-radar rounded-full bg-primary/40" />
+          <span className="absolute inset-0 animate-radar rounded-full bg-primary/40 [animation-delay:1.2s]" />
+          <span className="relative grid size-12 place-items-center rounded-full bg-primary text-primary-foreground">
+            <Radar className="size-6" />
+          </span>
+        </span>
+        <p className="font-semibold">{t('partner.noRequests')}</p>
+      </div>
       {data ? (
         <Card className="p-4 text-sm">
           <h3 className="font-semibold">{t('partner.whyEmpty')}</h3>

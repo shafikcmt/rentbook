@@ -241,13 +241,13 @@ export function BookingFlow({
                   aria-checked={active}
                   onClick={() => setVehicle(type)}
                   className={cn(
-                    'flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2.5 text-[11px] font-medium transition sm:text-xs',
+                    'flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2.5 text-[11px] font-medium transition active:scale-95 sm:text-xs',
                     active
                       ? 'border-primary bg-primary/10 text-primary'
                       : 'border-border text-muted-foreground hover:bg-muted',
                   )}
                 >
-                  <Icon className="size-5" />
+                  <Icon className={cn('size-6', active && 'animate-pop')} />
                   {t(`vehicles.${type}`)}
                 </button>
               );
@@ -414,13 +414,22 @@ export function BookingFlow({
             <Alert variant="danger">{errorText(quoteAction.error)}</Alert>
           ) : null}
 
-          <Button type="submit" size="lg" className="w-full" disabled={quoteAction.busy}>
+          <Button
+            type="submit"
+            size="lg"
+            className={cn(
+              'h-14 w-full text-base',
+              // Both places chosen: the next step follows the thumb while the form scrolls.
+              pickup && drop && 'max-md:sticky max-md:bottom-20 max-md:z-10 max-md:shadow-lg',
+            )}
+            disabled={quoteAction.busy}
+          >
             {quoteAction.busy ? t('booking.calculating') : t('booking.seeFare')}
             <ArrowRight />
           </Button>
         </form>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="stagger flex flex-col gap-4">
           <button
             type="button"
             onClick={() => setQuote(null)}
@@ -602,7 +611,7 @@ export function BookingFlow({
           {me ? (
             <Button
               size="lg"
-              className="w-full"
+              className="h-14 w-full text-base max-md:sticky max-md:bottom-20 max-md:z-10 max-md:shadow-lg"
               disabled={bookAction.busy}
               onClick={() => void book()}
             >

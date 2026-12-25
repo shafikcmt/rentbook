@@ -359,11 +359,14 @@ function TripDetail({ id }: { id: string }) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="stagger flex flex-col gap-4">
       <Card className="overflow-hidden">
         <div className="flex items-start gap-3 bg-gradient-to-br from-primary to-emerald-700 p-5 text-primary-foreground">
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/15">
-            <Icon className="size-6" />
+          <span className="relative grid size-12 shrink-0 place-items-center rounded-2xl bg-white/15">
+            {isFinal ? null : (
+              <span className="absolute inset-0 animate-pulse rounded-2xl bg-white/20" />
+            )}
+            <Icon className="relative size-6" />
           </span>
           <div className="flex-1">
             <div className="text-xs opacity-80">{t('trip.code', { code: trip.code })}</div>
@@ -411,7 +414,7 @@ function TripDetail({ id }: { id: string }) {
             </p>
           ) : null}
           {pendingBids.length ? (
-            <div className="flex flex-col gap-2">
+            <div className="stagger flex flex-col gap-2">
               {pendingBids.map((bid) => (
                 <BidCard
                   key={bid.id}
@@ -429,7 +432,7 @@ function TripDetail({ id }: { id: string }) {
       ) : null}
 
       {trip.driver ? (
-        <Card className="flex items-center gap-3 p-4">
+        <Card className="flex flex-wrap items-center gap-3 p-4">
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-secondary text-primary">
             <UserRound className="size-6" />
           </span>
@@ -449,7 +452,7 @@ function TripDetail({ id }: { id: string }) {
             ) : null}
           </div>
           {!isFinal ? (
-            <div className="flex gap-2">
+            <div className="grid w-full grid-cols-[auto_1fr] gap-2 sm:flex sm:w-auto">
               <TripChatButton
                 tripId={trip.id}
                 role="customer"
@@ -460,7 +463,7 @@ function TripDetail({ id }: { id: string }) {
               <Button asChild size="lg">
                 <a href={`tel:${localPhone(trip.driver.phone)}`} aria-label={t('trip.callDriver')}>
                   <Phone />
-                  <span className="hidden sm:inline">{t('trip.callDriver')}</span>
+                  {t('trip.callDriver')}
                 </a>
               </Button>
             </div>

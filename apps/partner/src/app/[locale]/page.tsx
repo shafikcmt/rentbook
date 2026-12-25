@@ -1,7 +1,7 @@
 'use client';
 
 import { ACTIVE_TRIP_STATUSES, awayKm, locationProblem, type TripDto } from '@rentbook/types';
-import { Alert, Button, Card, LoadingBlock, Segmented, StatCard } from '@rentbook/ui';
+import { Alert, Button, Card, ListSkeleton, Segmented } from '@rentbook/ui';
 import {
   api,
   money,
@@ -12,10 +12,11 @@ import {
   useErrorText,
   type RequestPin,
 } from '@rentbook/ui/client';
-import { Banknote, List, Map as MapIcon, Power, Radio, Route, Wallet } from 'lucide-react';
+import { Banknote, List, Map as MapIcon, Radio, Route, Wallet } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useLiveLocation } from '@/components/live-location';
+import { OnlineSwitch } from '@/components/online-switch';
 import { useProfile } from '@/components/partner-context';
 import { PartnerShell } from '@/components/partner-shell';
 import { RequestCard } from '@/components/request-card';
@@ -35,6 +36,41 @@ function position(): Promise<{ lat: number; lng: number } | null> {
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 },
     );
   });
+}
+
+/** One of today's numbers; three fit side by side on a small phone. */
+function Stat({
+  icon,
+  label,
+  value,
+  href,
+  danger,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  href?: string;
+  danger?: boolean;
+}) {
+  const body = (
+    <>
+      <span className="text-primary">{icon}</span>
+      <span
+        className={`mt-1 max-w-full truncate text-base font-bold tabular-nums sm:text-2xl ${danger ? 'text-red-700' : ''}`}
+      >
+        {value}
+      </span>
+      <span className="text-xs text-muted-foreground">{label}</span>
+    </>
+  );
+  const className = 'flex min-w-0 flex-col items-center px-1.5 text-center';
+  return href ? (
+    <Link href={href} className={`${className} transition active:scale-95`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
+  );
 }
 
 function Dashboard() {
@@ -153,55 +189,38 @@ function Dashboard() {
         />
       ) : null}
 
-      <Card
-        className={`flex items-center justify-between gap-4 p-5 ${online ? 'bg-gradient-to-br from-primary to-emerald-700 text-primary-foreground' : ''}`}
-      >
-        <div>
-          <div className="flex items-center gap-2 text-lg font-bold">
-            <span
-              className={`size-2.5 rounded-full ${online ? 'animate-pulse bg-white' : 'bg-muted-foreground'}`}
-            />
-            {online ? t('partner.online') : t('partner.offline')}
-          </div>
-          {!online ? (
-            <p className="mt-1 text-sm text-muted-foreground">{t('partner.offlineHint')}</p>
-          ) : null}
-        </div>
-        <Button
-          size="lg"
-          variant={online ? 'secondary' : 'default'}
-          disabled={toggle.busy || (blocked && !online)}
-          onClick={() => void goOnline(!online)}
-          className="h-14 min-w-36"
-        >
-          <Power />
-          {online ? t('partner.goOffline') : t('partner.goOnline')}
-        </Button>
-      </Card>
+      <OnlineSwitch
+        online={online}
+        busy={toggle.busy}
+        disabled={blocked && !online}
+        onToggle={() => void goOnline(!online)}
+      />
       {toggle.error ? <Alert variant="danger">{errorText(toggle.error)}</Alert> : null}
 
-      <div className={`grid gap-3 ${p.fleetOwner ? 'grid-cols-2' : 'grid-cols-3'}`}>
-        <StatCard
+      <Card
+        className={`grid divide-x divide-border py-4 ${p.fleetOwner ? 'grid-cols-2' : 'grid-cols-3'}`}
+      >
+        <Stat
+          icon={<Route className="size-4" />}
           label={t('partner.todayTrips')}
           value={number(p.today.trips, locale)}
-          icon={<Route className="size-4" />}
         />
-        <StatCard
+        <Stat
+          icon={<Banknote className="size-4" />}
           label={t('partner.todayEarnings')}
           value={money(p.today.earnings, locale)}
-          icon={<Banknote className="size-4" />}
+          href="/earnings"
         />
         {p.fleetOwner ? null : (
-          <Link href="/wallet">
-            <StatCard
-              label={t('partner.walletBalance')}
-              value={money(p.wallet?.balance ?? 0, locale)}
-              icon={<Wallet className="size-4" />}
-              className={(p.wallet?.balance ?? 0) < 0 ? 'text-red-700' : ''}
-            />
-          </Link>
+          <Stat
+            icon={<Wallet className="size-4" />}
+            label={t('partner.wallet')}
+            value={money(p.wallet?.balance ?? 0, locale)}
+            danger={(p.wallet?.balance ?? 0) < 0}
+            href="/wallet"
+          />
         )}
-      </div>
+      </Card>
 
       {gps.problem ? (
         <Alert variant="warning">
@@ -281,11 +300,11 @@ function Dashboard() {
             </Card>
           ) : null}
           {requests.loading ? (
-            <LoadingBlock />
+            <ListSkeleton rows={2} />
           ) : requests.error ? (
             <Alert variant="danger">{errorText(requests.error)}</Alert>
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="stagger flex flex-col gap-3">
               {near.length ? near.map(card) : <WhyEmpty />}
               {far.length ? (
                 <>

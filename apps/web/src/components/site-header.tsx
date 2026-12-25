@@ -8,12 +8,12 @@ export async function SiteHeader() {
   const t = await getTranslations();
   return (
     <header className="sticky top-0 z-30 border-b border-border/60 bg-background/85 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 md:h-16">
         <Link href="/" className="flex items-center gap-2 text-lg font-bold">
           <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
             R
           </span>
-          <span className="hidden min-[380px]:inline">{t('common.appName')}</span>
+          <span>{t('common.appName')}</span>
         </Link>
         <nav className="flex items-center gap-1.5 sm:gap-2">
           <Link href="/#how" className="hidden px-3 text-sm font-medium sm:inline">

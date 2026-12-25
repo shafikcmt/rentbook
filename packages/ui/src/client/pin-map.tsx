@@ -5,6 +5,7 @@ import type * as Leaflet from 'leaflet';
 import type { Map as LeafletMap, Marker } from 'leaflet';
 import { useEffect, useRef } from 'react';
 import { pin, TILE_ATTRIBUTION, TILE_URL, type MapPoint } from './live-map';
+import { removeMap } from './remove-map';
 
 type End = 'pickup' | 'drop';
 
@@ -111,7 +112,7 @@ export function PinMap({
     });
     return () => {
       disposed = true;
-      map.current?.remove();
+      removeMap(map.current);
       map.current = null;
       markers.current = {};
     };

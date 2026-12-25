@@ -1,7 +1,7 @@
 'use client';
 
 import { bidOutcome, type BidOutcome, type TripDto } from '@rentbook/types';
-import { Alert, Badge, Card, EmptyState, LoadingBlock, Segmented } from '@rentbook/ui';
+import { Alert, Badge, Card, EmptyState, ListSkeleton, RouteLine, Segmented } from '@rentbook/ui';
 import { dateTime, money, TripStatusBadge, useApi, useErrorText } from '@rentbook/ui/client';
 import { ChevronRight, Gavel, Route } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -15,35 +15,37 @@ function History() {
   const locale = useLocale();
   const errorText = useErrorText();
   const { data, error, loading } = useApi<TripDto[]>('/partner/trips');
-  if (loading) return <LoadingBlock />;
+  if (loading) return <ListSkeleton />;
   if (error) return <Alert variant="danger">{errorText(error)}</Alert>;
   if (!data?.length) return <EmptyState icon={<Route className="size-5" />} title={t('noTrips')} />;
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="stagger flex flex-col gap-3">
       {data.map((trip) => {
         const Icon = vehicleIcons[trip.vehicleType];
         return (
           <li key={trip.id}>
-            <Link href={`/trips/${trip.id}`}>
-              <Card className="flex items-center gap-3 p-4 hover:shadow-md">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
-                  <Icon className="size-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <TripStatusBadge status={trip.status} />
-                    <span className="text-xs text-muted-foreground">
-                      {dateTime(trip.acceptedAt ?? trip.createdAt, locale)}
-                    </span>
-                  </div>
-                  <div className="mt-1 truncate text-sm">
-                    {trip.pickupAddress} → {trip.dropAddress}
-                  </div>
+            <Link href={`/trips/${trip.id}`} className="block transition active:scale-[0.98]">
+              <Card className="p-4 hover:shadow-md">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
+                    <Icon className="size-5" />
+                  </span>
+                  <TripStatusBadge status={trip.status} />
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {dateTime(trip.acceptedAt ?? trip.createdAt, locale)}
+                  </span>
                 </div>
-                <div className="text-right text-sm font-semibold tabular-nums">
-                  {money((trip.finalFare ?? 0) + trip.waitingCharge, locale)}
+                <div className="mt-3 flex items-end gap-3">
+                  <RouteLine
+                    from={trip.pickupAddress}
+                    to={trip.dropAddress}
+                    className="min-w-0 flex-1"
+                  />
+                  <span className="flex shrink-0 items-center gap-1 text-base font-bold tabular-nums">
+                    {money((trip.finalFare ?? 0) + trip.waitingCharge, locale)}
+                    <ChevronRight className="size-4 text-muted-foreground" />
+                  </span>
                 </div>
-                <ChevronRight className="size-4 text-muted-foreground" />
               </Card>
             </Link>
           </li>
@@ -66,36 +68,40 @@ function MyBids() {
   const locale = useLocale();
   const errorText = useErrorText();
   const { data, error, loading } = useApi<TripDto[]>('/partner/bids', { interval: 15_000 });
-  if (loading) return <LoadingBlock />;
+  if (loading) return <ListSkeleton />;
   if (error) return <Alert variant="danger">{errorText(error)}</Alert>;
   if (!data?.length) return <EmptyState icon={<Gavel className="size-5" />} title={t('noBids')} />;
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="stagger flex flex-col gap-3">
       {data.map((trip) => {
         const bid = trip.myBid;
         if (!bid) return null;
         const outcome = bidOutcome(bid.status, trip.status);
         const Icon = vehicleIcons[trip.vehicleType];
         const row = (
-          <Card className="flex items-center gap-3 p-4">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
-              <Icon className="size-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={outcomeTone[outcome]}>{t(`bidOutcome.${outcome}`)}</Badge>
-                <span className="text-xs text-muted-foreground">
-                  {dateTime(bid.createdAt, locale)}
-                </span>
-              </div>
-              <div className="mt-1 truncate text-sm">
-                {trip.pickupAddress} → {trip.dropAddress}
-              </div>
+          <Card className="p-4">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
+                <Icon className="size-5" />
+              </span>
+              <Badge variant={outcomeTone[outcome]}>{t(`bidOutcome.${outcome}`)}</Badge>
+              <span className="ml-auto text-xs text-muted-foreground">
+                {dateTime(bid.createdAt, locale)}
+              </span>
             </div>
-            <div className="text-right text-sm font-semibold tabular-nums">
-              {money(bid.amount, locale)}
+            <div className="mt-3 flex items-end gap-3">
+              <RouteLine
+                from={trip.pickupAddress}
+                to={trip.dropAddress}
+                className="min-w-0 flex-1"
+              />
+              <span className="flex shrink-0 items-center gap-1 text-base font-bold tabular-nums">
+                {money(bid.amount, locale)}
+                {outcome === 'WON' ? (
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                ) : null}
+              </span>
             </div>
-            {outcome === 'WON' ? <ChevronRight className="size-4 text-muted-foreground" /> : null}
           </Card>
         );
         return (

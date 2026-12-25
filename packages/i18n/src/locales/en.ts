@@ -152,6 +152,8 @@ export const en = {
     distanceNote: 'Distance is estimated. Final fare is fixed now.',
   },
   trip: {
+    openTrips: 'Ongoing',
+    pastTrips: 'Past trips',
     myTrips: 'My trips',
     noTrips: 'No trips yet. Book your first one!',
     code: 'Trip {code}',
@@ -242,6 +244,14 @@ export const en = {
     noRatingsYet: 'No ratings yet',
     needHelp: 'Problem with this trip? Contact support',
   },
+  tabs: {
+    book: 'Book',
+    trips: 'My trips',
+    help: 'Help',
+    account: 'Account',
+    helpTitle: 'How can we help?',
+    writeUs: 'Write to us',
+  },
   support: {
     title: 'Help & support',
     subtitle: 'Ask us anything. We usually reply within a few hours.',
@@ -268,6 +278,7 @@ export const en = {
     title: 'My account',
     referralTitle: 'Invite friends',
     referralBody: 'Share your code. Friends get {amount} off their first ride.',
+    addName: 'Add your name',
     yourCode: 'Your code',
     shareText:
       'Book bike, car, pickup or truck on RentBook. Use my code {code} for {amount} off your first ride: {url}',
@@ -542,6 +553,7 @@ export const en = {
     paidOnlineDone: 'Customer paid online. {amount} added to your wallet.',
     rateCustomer: 'Rate the customer',
     support: 'Help',
+    onlineHint: 'Nearby bookings will show up here.',
     liveSharing: 'Sharing your location with the customer',
     vehicles: 'My vehicles',
     bids: 'Bids',
@@ -599,7 +611,7 @@ export const en = {
     accepted: 'Trip accepted! Call the customer.',
     takenByOther: 'Another driver already took this trip.',
     blockedWarning: 'Your dues passed the limit. Pay to keep getting trips.',
-    offlineHint: 'You are offline. Go online to see trip requests.',
+    offlineHint: 'Go online to get bookings.',
     online: 'You are online',
     offline: 'You are offline',
     goOnline: 'Go online',

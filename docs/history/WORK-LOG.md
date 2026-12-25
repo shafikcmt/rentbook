@@ -122,3 +122,10 @@ The owner wanted an app like Lalamove / Truck Lagbe / Uber for areas of Banglade
 - **Data sources:** geoBoundaries and COD-AB (upazila positions), OpenStreetMap (bazars, ODbL), GeoNames (post offices), found through github.com/ifahimreza/bangladesh-geojson and github.com/rajuAhmed1705/bangladesh-address. Credits are in the data files; keep them. Unions were left out: no coordinates. Highway lines were left out: a road is not a pickup point.
 - **Code:** `packages/types/src/{place-search,upazilas,trip,scale}.ts`, `apps/api/src/places`, `packages/ui/src/client/{pin-map,hotline}.tsx`, `packages/mobile/src/{map,hotline}.tsx`.
 - **Not tested:** a real Barikoi key (a stand-in server was used) and real phones.
+
+## Log out and menus on every panel (2026-12-25)
+
+- **Asked:** no log out in the super admin panel, probably because the sidebar got too long; check all panels.
+- **Why:** the admin menu has 16 pages and the sidebar did not scroll, so "Log out" fell below the screen. On phones only the first few pages were reachable at all.
+- **Built:** the sidebar list scrolls on its own and "Log out" stays in view; admin pages are grouped; on phones a menu sheet reaches every page and has a labelled log out. The partner application and waiting pages got a log out, and the customer site has a profile icon in the header.
+- **Code:** `apps/{admin,partner}/src/components/app-shell.tsx` (keep the two files the same), `apps/web/src/components/account-link.tsx`. A new admin page only needs a line in a group in `admin-shell.tsx`.

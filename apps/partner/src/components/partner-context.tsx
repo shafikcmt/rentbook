@@ -10,7 +10,7 @@ import {
   useErrorText,
   type ApiState,
 } from '@rentbook/ui/client';
-import { Clock, ShieldAlert } from 'lucide-react';
+import { Clock, LogOut, ShieldAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
@@ -24,10 +24,28 @@ export function useProfile() {
   return ctx;
 }
 
+/** For the pages before approval, which have no menu. Hidden while logged out. */
+export function LogOutLink() {
+  const t = useTranslations('common');
+  const { me, signOut } = useAuth();
+  if (!me) return null;
+  return (
+    <button
+      type="button"
+      onClick={signOut}
+      className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-red-700 hover:bg-red-500/10"
+    >
+      <LogOut className="size-4" />
+      {t('logout')}
+    </button>
+  );
+}
+
 function Centered({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-muted/40">
-      <div className="flex justify-end p-4">
+      <div className="flex items-center justify-end gap-2 p-4">
+        <LogOutLink />
         <LocaleSwitcher />
       </div>
       <div className="mx-auto max-w-md px-4 pb-10">{children}</div>

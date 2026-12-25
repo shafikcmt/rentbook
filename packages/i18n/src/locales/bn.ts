@@ -7,6 +7,7 @@ export const bn: Messages = {
     bookNow: 'এখনই বুক করুন',
     login: 'লগইন',
     logout: 'লগআউট',
+    menu: 'মেনু',
     language: 'ভাষা',
     comingSoon: 'শীঘ্রই আসছে',
     loading: 'লোড হচ্ছে…',
@@ -368,6 +369,10 @@ export const bn: Messages = {
   },
   admin: {
     title: 'সুপার অ্যাডমিন',
+    navDaily: 'প্রতিদিনের কাজ',
+    navPeople: 'মানুষ',
+    navMoney: 'টাকা ও ভাড়া',
+    navSetup: 'রিপোর্ট ও সেটিংস',
     dashboard: 'ড্যাশবোর্ড',
     fares: 'ভাড়া',
     users: 'ইউজার',

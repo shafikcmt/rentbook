@@ -5,6 +5,7 @@ export const en = {
     bookNow: 'Book now',
     login: 'Log in',
     logout: 'Log out',
+    menu: 'Menu',
     language: 'Language',
     comingSoon: 'Coming soon',
     loading: 'Loading…',
@@ -368,6 +369,10 @@ export const en = {
   },
   admin: {
     title: 'Super Admin',
+    navDaily: 'Every day',
+    navPeople: 'People',
+    navMoney: 'Money',
+    navSetup: 'Reports & setup',
     dashboard: 'Dashboard',
     fares: 'Fares',
     users: 'Users',

@@ -5,19 +5,28 @@ import { CircleUserRound, ListChecks } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 
-/** "My trips" when logged in, "Log in" otherwise. */
+/** "My trips" and the account page (profile, log out) when logged in, "Log in" otherwise. */
 export function AccountLink() {
   const t = useTranslations();
   const { me, loading } = useAuth();
   if (loading) return <span className="inline-block h-9 w-20" />;
   return me ? (
-    <Link
-      href="/trips"
-      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-sm font-medium text-secondary-foreground"
-    >
-      <ListChecks className="size-4" />
-      {t('trip.myTrips')}
-    </Link>
+    <>
+      <Link
+        href="/trips"
+        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-secondary px-3 text-sm font-medium text-secondary-foreground"
+      >
+        <ListChecks className="size-4" />
+        {t('trip.myTrips')}
+      </Link>
+      <Link
+        href="/account"
+        className="grid size-9 place-items-center rounded-full border border-border hover:bg-muted"
+        aria-label={t('account.title')}
+      >
+        <CircleUserRound className="size-5" />
+      </Link>
+    </>
   ) : (
     <Link
       href="/login"

@@ -19,7 +19,8 @@ export function LocaleSwitcher() {
       aria-label="Change language"
     >
       <Languages className="size-4" />
-      {next === 'bn' ? 'বাংলা' : 'English'}
+      <span className="hidden sm:inline">{next === 'bn' ? 'বাংলা' : 'English'}</span>
+      <span className="sm:hidden">{next === 'bn' ? 'বাং' : 'EN'}</span>
     </button>
   );
 }

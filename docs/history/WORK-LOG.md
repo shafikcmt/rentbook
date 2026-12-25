@@ -151,7 +151,7 @@ The owner wanted an app like Lalamove / Truck Lagbe / Uber for areas of Banglade
 - **Rule:** a typed area has no `Vehicle.locationAt`. Customers, share links and fraud checks need that time, so they never treat it as a live position, and it is refused during a trip.
 - **Code:** `apps/partner/src/components/area-picker.tsx`, `saveLocation` / `updateLocation` in `apps/api/src/partner/partner.service.ts`. Not in the driver app: phones have GPS.
 
-## Location is automatic only (2026-12-25)
+## PR 25: Location is automatic only (2026-12-25)
 
 - **Asked:** the phone shows the right place; typing an area (PR #24) is complicated, keep it easy and automatic.
 - **Built:** removed the typed area from the panel and the API, shortened the location messages, and a migration clears typed areas.

@@ -66,6 +66,7 @@ export const en = {
     verify: 'Verify and continue',
     resend: 'Send again',
     resendIn: 'Send again in {seconds}s',
+    switchAccount: 'Use another number',
     changeNumber: 'Change number',
     devCode: 'Test mode: your code is {code}',
     invalidPhone: 'Enter a valid number like 01712345678',

@@ -68,6 +68,7 @@ export const bn: Messages = {
     verify: 'যাচাই করে এগিয়ে যান',
     resend: 'আবার পাঠান',
     resendIn: '{seconds} সেকেন্ড পর আবার পাঠাতে পারবেন',
+    switchAccount: 'অন্য নম্বর দিয়ে লগইন',
     changeNumber: 'নম্বর বদলান',
     devCode: 'টেস্ট মোড: আপনার কোড {code}',
     invalidPhone: '01712345678 এর মতো সঠিক নম্বর দিন',

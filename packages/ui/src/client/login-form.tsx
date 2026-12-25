@@ -12,7 +12,7 @@ import {
   type SocialLoginResult,
   type SocialProvider,
 } from '@rentbook/types';
-import { ArrowRight, LogIn, Mail, Phone, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LogIn, Mail, Phone, ShieldCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../components/button';
@@ -27,6 +27,15 @@ import { SocialLogin } from './social-login';
 type LoginResult = AuthTokens & { me: MeDto; isNew: boolean };
 
 const LAST_LOGIN_KEY = 'rentbook.lastLogin';
+
+/** Forget the remembered number, e.g. when it was a wrong one, so the login form starts empty. */
+export function forgetLastLogin() {
+  try {
+    localStorage.removeItem(LAST_LOGIN_KEY);
+  } catch {
+    // private mode: nothing remembered
+  }
+}
 
 /** The number (or email) used last time on this device, so it is filled in next time. */
 function lastLogin(): string {
@@ -264,9 +273,10 @@ export function LoginForm({
   const changeNumber = (
     <button
       type="button"
-      className="min-h-11 font-medium text-muted-foreground underline-offset-4 hover:underline"
+      className="inline-flex min-h-11 items-center gap-1.5 font-medium text-primary"
       onClick={backToPhone}
     >
+      <ArrowLeft className="size-4" />
       {t('changeNumber')}
     </button>
   );

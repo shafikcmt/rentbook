@@ -8,6 +8,7 @@ import {
   I18nProvider,
   Loading,
   LoginScreen,
+  Muted,
   onNotificationTap,
   registerForPush,
   Screen,
@@ -26,7 +27,7 @@ import { ProfileProvider, useProfile } from '@/profile';
 /** Not a partner yet, or waiting for approval: sign-up with papers happens on the website. */
 function NotReady() {
   const { m, f, locale } = useI18n();
-  const { signOut } = useAuth();
+  const { me, signOut } = useAuth();
   const profile = useProfile();
   const p = profile.data;
   const applied = !!p?.vehicles.length;
@@ -56,8 +57,13 @@ function NotReady() {
         busy={profile.refreshing}
         onPress={() => void profile.reload()}
       />
+      {me ? <Muted>{f(m.auth.loggedInAs, { phone: me.phone.replace(/^\+88/, '') })}</Muted> : null}
+      <Button
+        variant="outline"
+        title={`← ${m.auth.switchAccount}`}
+        onPress={() => void signOut()}
+      />
       <Hotline audience="partner" />
-      <Button variant="ghost" title={m.common.logout} onPress={() => void signOut()} />
     </Screen>
   );
 }

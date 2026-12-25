@@ -105,7 +105,7 @@ pnpm format                  # Prettier
 - Keep Prisma enums in sync with `packages/types/src/enums.ts`.
 - Every user-facing string goes in `packages/i18n/src/locales/{en,bn}.ts` (en defines the shape, bn must match).
 - Validate API input with `class-validator` DTOs. Never trust amounts sent by clients: recompute fares server-side.
-- UI: use `@rentbook/ui` components and the design tokens (`bg-primary`, `text-muted-foreground`, …). No random hex colors in web apps.
+- UI: use `@rentbook/ui` components and the design tokens (`bg-primary`, `text-muted-foreground`, …). No random hex colors in web apps. Phone screens use `BottomNav`, `RouteLine`, `ListSkeleton` and the CSS motion in `packages/ui/src/styles.css` (`stagger`, `animate-rise`); don't add an animation library.
 - Prefer small modules: one Nest module per domain (`auth`, `users`, `vehicles`, `fares`, `trips`, `bids`, `wallet`, `payments`).
 - Commits: short imperative subject (`Add bid placement endpoint`). Open a PR for every change; CI must be green.
 - Don't commit `.env`, generated Prisma client, `.next`, `dist`, `ios/` or `android/` folders.

@@ -18,6 +18,20 @@ export function LoadingBlock({ label }: { label?: string }) {
   );
 }
 
+/** Grey rows shown while a list loads: feels faster than a spinner. */
+export function ListSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="flex flex-col gap-3" aria-busy>
+      {Array.from({ length: rows }, (_, i) => (
+        <div
+          key={i}
+          className="h-24 animate-shimmer rounded-2xl bg-[linear-gradient(90deg,var(--color-muted)_35%,var(--color-card)_50%,var(--color-muted)_65%)] bg-[length:200%_100%]"
+        />
+      ))}
+    </div>
+  );
+}
+
 const alertStyles = {
   info: { box: 'bg-secondary text-secondary-foreground', icon: Info },
   success: { box: 'bg-emerald-500/10 text-emerald-800', icon: CheckCircle2 },
@@ -107,10 +121,11 @@ export function Sheet({
       <button
         type="button"
         aria-label="Close"
-        className="absolute inset-0 bg-black/40"
+        className="absolute inset-0 animate-fade bg-black/45"
         onClick={onClose}
       />
-      <div className="relative max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-card p-5 shadow-2xl sm:max-w-md sm:rounded-3xl">
+      <div className="relative max-h-[90dvh] w-full animate-sheet overflow-y-auto rounded-t-3xl bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-md sm:rounded-3xl">
+        <span className="mx-auto -mt-2 mb-2 block h-1 w-10 rounded-full bg-border sm:hidden" />
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 className="text-lg font-semibold">{title}</h2>
           <button

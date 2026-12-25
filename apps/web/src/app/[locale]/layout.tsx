@@ -5,6 +5,7 @@ import { Hind_Siliguri, Inter } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { ContactButtons } from '@/components/contact-buttons';
+import { MobileTabs } from '@/components/mobile-tabs';
 import { Providers } from '@/components/providers';
 import { GtmNoScript, TrackingScripts } from '@/components/tracking-scripts';
 import { routing } from '@/i18n/routing';
@@ -117,6 +118,7 @@ export default async function LocaleLayout({
         <NextIntlClientProvider>
           <Providers>
             {children}
+            <MobileTabs phone={settings.support_phone} whatsapp={settings.whatsapp_phone} />
             <ContactButtons phone={settings.support_phone} whatsapp={settings.whatsapp_phone} />
           </Providers>
         </NextIntlClientProvider>

@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import type * as Leaflet from 'leaflet';
 import type { Map as LeafletMap, Marker } from 'leaflet';
 import { useEffect, useRef } from 'react';
+import { removeMap } from './remove-map';
 
 export interface MapPoint {
   lat: number;
@@ -91,7 +92,7 @@ export function LiveMap({
     });
     return () => {
       disposed = true;
-      map.current?.remove();
+      removeMap(map.current);
       map.current = null;
       driverMarker.current = null;
     };

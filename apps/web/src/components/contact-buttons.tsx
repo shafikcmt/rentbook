@@ -7,6 +7,7 @@ import { track } from '@/lib/tracking';
 
 /**
  * Floating "Call / WhatsApp" buttons for visitors who would rather talk than fill a form.
+ * Phones have the same links in the "Help" tab (MobileTabs), where nothing gets covered.
  * Numbers come from Admin → Settings.
  */
 export function ContactButtons({ phone, whatsapp }: { phone?: string; whatsapp?: string }) {
@@ -15,7 +16,7 @@ export function ContactButtons({ phone, whatsapp }: { phone?: string; whatsapp?:
   const onTrip = usePathname().startsWith('/trips/');
   if (onTrip || (!phone && !whatsapp)) return null;
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col gap-2">
+    <div className="fixed bottom-4 right-4 z-40 hidden flex-col gap-2 md:flex print:hidden">
       {whatsapp ? (
         <a
           href={`https://wa.me/88${whatsapp}`}

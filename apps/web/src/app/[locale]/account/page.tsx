@@ -9,7 +9,17 @@ import {
   useAction,
   useAuth,
 } from '@rentbook/ui/client';
-import { Building2, ChevronRight, Copy, Gift, LifeBuoy, LogOut, Share2 } from 'lucide-react';
+import {
+  Building2,
+  ChevronRight,
+  Copy,
+  Gift,
+  LifeBuoy,
+  LogOut,
+  Pencil,
+  Share2,
+  UserRound,
+} from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { RequireLogin } from '@/components/require-login';
@@ -24,6 +34,7 @@ function Account() {
   const { me, signOut, reload } = useAuth();
   const [name, setName] = useState(me?.name ?? '');
   const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(!me?.name);
   const save = useAction();
   if (!me) return null;
 
@@ -42,40 +53,62 @@ function Account() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold tracking-tight">{t('account.title')}</h1>
+    <div className="stagger flex flex-col gap-4">
+      <h1 className="sr-only">{t('account.title')}</h1>
+      <button
+        type="button"
+        onClick={() => setEditing((v) => !v)}
+        aria-expanded={editing}
+        className="flex items-center gap-4 rounded-3xl bg-gradient-to-br from-primary to-emerald-700 p-5 text-left text-primary-foreground shadow-lg shadow-primary/20 transition active:scale-[0.98]"
+      >
+        <span className="grid size-14 shrink-0 place-items-center rounded-full bg-white/20 text-2xl font-bold">
+          {(me.name ?? '').trim() ? (
+            [...(me.name ?? '').trim()][0]
+          ) : (
+            <UserRound className="size-6" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-lg font-bold">
+            {me.name || t('account.addName')}
+          </span>
+          <span className="block text-sm opacity-90">{localPhone(me.phone)}</span>
+        </span>
+        <Pencil className="size-5 shrink-0" />
+      </button>
       {me.firstRideDiscount > 0 ? (
         <Card className="flex items-center gap-3 bg-emerald-500/10 p-4 text-sm font-medium text-emerald-800">
           <Gift className="size-5" />
           {t('account.discountReady', { amount: money(me.firstRideDiscount, locale) })}
         </Card>
       ) : null}
-      <Card className="p-5">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const ok = await save.run(() => api('/auth/me', { method: 'PATCH', body: { name } }));
-            if (ok) await reload();
-          }}
-        >
-          <Field label={t('auth.phone')}>
-            <Input value={localPhone(me.phone)} disabled />
-          </Field>
-          <Field label={t('auth.name')}>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              minLength={2}
-              maxLength={60}
-              required
-            />
-          </Field>
-          <Button type="submit" disabled={save.busy}>
-            {t('common.save')}
-          </Button>
-        </form>
-      </Card>
+      {editing ? (
+        <Card className="animate-rise p-5">
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await save.run(() => api('/auth/me', { method: 'PATCH', body: { name } }));
+              if (!ok) return;
+              await reload();
+              setEditing(false);
+            }}
+          >
+            <Field label={t('auth.name')}>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                minLength={2}
+                maxLength={60}
+                required
+              />
+            </Field>
+            <Button type="submit" disabled={save.busy}>
+              {t('common.save')}
+            </Button>
+          </form>
+        </Card>
+      ) : null}
       {code ? (
         <Card className="p-5">
           <h2 className="font-semibold">{t('account.referralTitle')}</h2>

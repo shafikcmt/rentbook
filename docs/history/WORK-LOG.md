@@ -156,3 +156,12 @@ The owner wanted an app like Lalamove / Truck Lagbe / Uber for areas of Banglade
 - **Asked:** the phone shows the right place; typing an area (PR #24) is complicated, keep it easy and automatic.
 - **Built:** removed the typed area from the panel and the API, shortened the location messages, and a migration clears typed areas.
 - **Decision:** drivers never type their location. The device sends it, or a short message says what to do.
+
+## PR 26: Mobile redesign for customers, drivers and owners (2026-12-25)
+
+- **Asked:** make the phone view of the customer, driver and owner panels smarter, modern, animated and easy to manage.
+- **Built (customer):** bottom tabs (Book, My trips, Help, Account); Help opens call / WhatsApp / write to us, replacing the floating buttons that covered "Save" on phones. A running trip shows on the home page. Trips are split into ongoing and past. The main button stays above the tabs while the form scrolls.
+- **Built (driver / owner):** one big online switch, today's numbers in one row, five larger tabs (vehicles and support are under Menu), the next trip step always in reach, a radar while waiting for bookings.
+- **Shared (`packages/ui`):** `BottomNav`, `RouteLine`, `ListSkeleton`, CSS motion (`stagger`, `animate-rise`, …). No animation library; motion is off when the phone asks for reduced motion.
+- **Fixed on the way:** maps crashed in the console when closed during a zoom (`remove-map.ts`).
+- **Not changed:** the two Expo apps and the admin panel's layout.

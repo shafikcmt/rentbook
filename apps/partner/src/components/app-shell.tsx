@@ -1,7 +1,7 @@
 'use client';
 
 import { localPhone, useAuth } from '@rentbook/ui/client';
-import { cn, Sheet } from '@rentbook/ui';
+import { BottomNav, cn, Sheet } from '@rentbook/ui';
 import { CircleUserRound, LogOut, Menu, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -20,7 +20,7 @@ export interface NavGroup {
 }
 
 /** Most tabs that fit at the bottom of a phone; with more pages the last one opens the menu. */
-const MAX_TABS = 6;
+const MAX_TABS = 5;
 
 /**
  * Calm panel layout: sidebar on desktop, bottom tabs on phones.
@@ -56,12 +56,6 @@ export function AppShell({
   const allFit = items.length <= MAX_TABS;
   const tabs = allFit ? items : items.slice(0, 4);
   const inTabs = tabs.some((i) => isActive(i.href));
-  const tabClass = (active: boolean) =>
-    cn(
-      'flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-[11px] font-medium',
-      active ? 'text-primary' : 'text-muted-foreground',
-    );
-
   return (
     <div className="flex min-h-dvh bg-muted/40">
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border bg-card md:flex">
@@ -109,8 +103,8 @@ export function AppShell({
         ) : null}
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-border bg-background/85 px-4 backdrop-blur md:px-8">
+      <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-0">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-background/85 px-4 backdrop-blur md:h-16 md:px-8">
           <h1 className="truncate text-lg font-semibold">{title}</h1>
           <div className="flex shrink-0 items-center gap-2">
             <LocaleSwitcher />
@@ -126,33 +120,27 @@ export function AppShell({
             ) : null}
           </div>
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 p-4 md:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-5xl flex-1 animate-rise p-4 md:p-8">{children}</main>
       </div>
 
-      <nav
-        className="fixed inset-x-0 bottom-0 z-20 grid border-t border-border bg-card md:hidden"
-        style={{
-          gridTemplateColumns: `repeat(${tabs.length + (allFit ? 0 : 1)}, minmax(0, 1fr))`,
-        }}
-      >
-        {tabs.map(({ label, href, icon: Icon }) => (
-          <Link key={href} href={href} className={tabClass(isActive(href))}>
-            <Icon className="size-5" />
-            <span className="max-w-full truncate">{label}</span>
-          </Link>
-        ))}
-        {allFit ? null : (
-          <button
-            type="button"
-            onClick={() => setMenuOpen(true)}
-            className={tabClass(!inTabs)}
-            aria-haspopup="dialog"
-          >
-            <Menu className="size-5" />
-            <span>{t('menu')}</span>
-          </button>
-        )}
-      </nav>
+      <BottomNav
+        label={t('menu')}
+        link={Link}
+        items={[
+          ...tabs.map((i) => ({ ...i, key: i.href, active: isActive(i.href) })),
+          ...(allFit
+            ? []
+            : [
+                {
+                  key: 'menu',
+                  label: t('menu'),
+                  icon: Menu,
+                  active: !inTabs,
+                  onClick: () => setMenuOpen(true),
+                },
+              ]),
+        ]}
+      />
 
       <Sheet
         open={menuOpen}
@@ -167,14 +155,14 @@ export function AppShell({
                   {group.title}
                 </div>
               ) : null}
-              <div className="grid grid-cols-3 gap-2">
+              <div className="stagger grid grid-cols-3 gap-2">
                 {group.items.map(({ label, href, icon: Icon }) => (
                   <Link
                     key={href}
                     href={href}
                     onClick={() => setMenuOpen(false)}
                     className={cn(
-                      'flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl p-2 text-center text-xs font-medium',
+                      'flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl p-2 text-center text-xs font-medium transition active:scale-95',
                       isActive(href) ? 'bg-primary/10 text-primary' : 'bg-muted/60',
                     )}
                   >

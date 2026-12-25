@@ -56,12 +56,101 @@
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
   --radius-lg: var(--radius);
+  /* Small, quick motion. `backwards` (not `both`): a kept transform would trap fixed sheets. */
+  --animate-rise: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-fade: fade 0.2s ease-out backwards;
+  --animate-pop: pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+  --animate-tab: tab 0.25s ease-out backwards;
+  --animate-sheet: sheet 0.3s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+  --animate-radar: radar 2.4s ease-out infinite backwards;
+  --animate-shimmer: shimmer 1.4s linear infinite;
   --font-sans: var(--font-sans-loaded), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+  }
+}
+@keyframes tab {
+  from {
+    opacity: 0;
+    transform: scaleX(0.4);
+  }
+}
+@keyframes sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes radar {
+  from {
+    opacity: 0.5;
+    transform: scale(0.35);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Children come in one after the other */
+@utility stagger {
+  & > * {
+    animation: var(--animate-rise);
+  }
+  & > :nth-child(2) {
+    animation-delay: 0.05s;
+  }
+  & > :nth-child(3) {
+    animation-delay: 0.1s;
+  }
+  & > :nth-child(4) {
+    animation-delay: 0.15s;
+  }
+  & > :nth-child(n + 5) {
+    animation-delay: 0.2s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @layer base {
   * {
     border-color: var(--color-border);
+  }
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   body {
     background: var(--color-background);
